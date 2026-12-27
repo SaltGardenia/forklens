@@ -48,9 +48,18 @@ remain unverified. See [the 0.2 receipt](verification/ROADMAP-02.md).
   stale, unknown, then archived, with ties by stars and name. Filter known
   stale pushes or archives independently; unknown/future push dates are not
   evidence of staleness. These are signals, not a maintenance or quality score.
-- Load each additional page explicitly. Up to five pages of 100 API entries
-  are allowed per exploration; duplicate IDs/names and invalid entries are
-  not silently counted as independent forks.
+- Search more of network explicitly loads up to ten additional public fork
+  metadata pages per click, with a hard ceiling of 500 pages (50,000 API entries)
+  per exploration; stop, resume manually, or load one page. Known exhausted
+  rate budgets stop the batch, and errors/timeouts retain existing results.
+  API exhaustion, reported counts, skipped/duplicate rows and cap/partial
+  coverage are displayed without claiming a stable, private or nested census.
+- Find owner fork checks one exact username plus the upstream repository name,
+  verifying public direct parent identity before showing a separately discovered
+  result. Renamed forks may not be found; the lookup does not expand paged
+  coverage. Neither action runs on keystrokes. Search and sorting cover all
+  retained metadata, with a local result pager showing at most 200 rows at once;
+  owner lookup retains at most 100 separate verified results.
 - Choose a fork to compare. ForkLens refetches both repositories, verifies
   their numeric IDs, the parent repository's matching numeric ID and canonical
   name, and uses the actual

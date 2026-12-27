@@ -1,5 +1,17 @@
 export const PAGE_SIZE = 100;
-export const MAX_PAGES = 5;
+export const MAX_PAGES = 500;
+export const NETWORK_BATCH_PAGES = 10;
+// Only a user-started batch can invoke this decision. Unknown rate headers
+// do not grant more than the explicit batch budget.
+export function networkDecision({nextPage, remaining, attempted, canceled, failed}) {
+  if (canceled) return 'stopped';
+  if (failed) return 'error';
+  if (nextPage === null) return 'finished';
+  if (remaining === 0) return 'rate';
+  if (attempted >= NETWORK_BATCH_PAGES) return 'batch';
+  if (!Number.isInteger(nextPage)||nextPage<1||nextPage>MAX_PAGES) return 'error';
+  return 'continue';
+}
 export const COMMIT_PAGE_SIZE = 20;
 
 const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
