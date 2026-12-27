@@ -250,7 +250,7 @@ async function loadForkPage(page,generation,controller) {
     state.duplicates+=merged.duplicates;state.skipped+=result.skipped;
     state.page=page;state.nextPage=result.nextPage;state.capped=result.capped;
     updateRate(result.rate);
-    return {remaining:result.rate?.remaining??null};
+    return {remaining:result.chainStopped?0:(result.rate?.remaining??null)};
   }catch(error){
     if(!isCurrent(state.generation,generation)||controller.signal.aborted)return {canceled:true};
     state.nextPage=page;
@@ -395,7 +395,7 @@ async function explore(event) {
     state.nextPage = 1;
     // Explore has one explicit action spanning metadata and first page.
     // Even when reset is unknown, a successful zero response ends it.
-    if(result.rate?.remaining===0||rateDecision(result.rate,Date.now())==='wait'){
+    if(result.chainStopped||result.rate?.remaining===0||rateDecision(result.rate,Date.now())==='wait'){
       state.networkStatus='Public API rate limit reported. First page not loaded; wait or resume explicitly.';
       renderForks();return;
     }

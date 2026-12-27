@@ -131,6 +131,40 @@ async function lateHoldFailures(subject){
  bad+=Number(calls!==2);return bad;
 }
 assert.equal(await lateHoldFailures(actual),0);
+// Independent literal delayed-body oracle: a prior hold may affect display,
+// but raw zero always ends the already-running action after that hold expires.
+async function rawZeroFailures(subject){
+ let bad=0;
+ for(const mode of ['default','precise','next','repository','forks'])for(const remaining of ['0','7']){
+  let now=NOW, calls=0,sendA,sendB,body,reading;
+  const started=new Promise(resolve=>{reading=resolve;});
+  const prior=await mock(subject,precisePayloads().map(x=>obj(x))).client.comparePrecise(upstream,target,choices);
+  const payload=mode==='forks'?[fork('forker/widgets')]:repository('acme/widgets');
+  const c=subject.createGitHubClient(()=>{
+   calls++;
+   if(calls===1)return new Promise(resolve=>{sendA=resolve;});
+   if(calls===2)return new Promise(resolve=>{sendB=resolve;});
+   if(calls===3)return Promise.resolve(obj(repository('acme/widgets')));
+   return Promise.resolve(obj(fork('forker/widgets')));
+  },{clock:()=>now,timeoutMs:1000});
+  const a=c.repository(upstream.ref).catch(()=>null);
+  const b=(mode==='default'?c.compare(upstream,target):mode==='precise'?c.comparePrecise(upstream,target,choices):mode==='next'?c.nextComparison(prior):mode==='forks'?c.forks(upstream,1):c.repository(upstream.ref)).then(value=>({value}),error=>({error}));
+  sendA(obj({}, {'retry-after':'1','x-ratelimit-remaining':'7'},429));await a;
+  sendB(new Response(new ReadableStream({start(controller){body=controller;},pull(){reading();return new Promise(()=>{});}}),{headers:{'x-ratelimit-remaining':remaining}}));
+  await started;await new Promise(resolve=>setImmediate(resolve));
+  now=NOW+1001;body.enqueue(new TextEncoder().encode(JSON.stringify(payload)));body.close();
+  const result=await b;
+  if(mode==='repository'||mode==='forks'){
+   bad+=Number(result.value?.chainStopped!==(remaining==='0')||result.value?.rate.remaining!==7||calls!==2);
+  }else if(remaining==='0'){
+   bad+=Number(!/rate limit/i.test(result.error?.message||'')||calls!==2);
+  }else bad+=Number(calls<=2);
+  const before=calls;await c.repository(upstream.ref).catch(()=>null);bad+=Number(calls!==before+1);
+ }
+ return bad;
+}
+assert.equal(await rawZeroFailures(actual),0);
+
 async function deadlineFailures(subject){
  let release,calls=0;
  const c=subject.createGitHubClient(()=>{calls++;if(calls>1)return Promise.resolve(obj(repository('acme/widgets')));return new Promise(resolve=>{release=resolve;});},{clock:()=>NOW,timeoutMs:10});
@@ -182,6 +216,8 @@ for(const [before,after,check] of [
  ["if(action.rate?.remaining===0)","if(false)",actualFailures],
  ["if(hold&&rateDecision(hold,clock())==='wait')","if(false)",actualFailures],
  ["return hold||rate;","return rate;",lateHoldFailures],
+ ["action.rate=rawRate;","action.rate=observe(rawRate);",rawZeroFailures],
+ ["chainStopped:rawRate.remaining===0","chainStopped:false",rawZeroFailures],
  ["const deadline=AbortSignal.timeout(timeoutMs);","const deadline=new AbortController().signal;",deadlineFailures],
  ["signal.addEventListener('abort',canceled,{once:true});","",cancelFailures],
  ["    void reader.cancel().catch(()=>{});\n    if (error instanceof","    await reader.cancel().catch(()=>{});\n    if (error instanceof",stalledCancelFailures]
@@ -191,4 +227,4 @@ for(const [before,after,check] of [
  const subject=await import('data:text/javascript;base64,'+Buffer.from(mutated).toString('base64'));
  assert.ok(await check(subject)>0,'undetected '+before);
 }
-console.log('PASS 13 rate state, 9 header worlds, 22 chain stage worlds plus 6 actual chain stops, explicit reset/Retry-After, late hold, explicit cancel and fetch/body deadline controls, 10/10 source mutants.');
+console.log('PASS 13 rate state, 9 header worlds, 22 chain stage worlds plus 6 actual chain stops, explicit reset/Retry-After, late hold, explicit cancel and fetch/body deadline controls, 10 delayed-body overlap worlds, 12/12 source mutants.');

@@ -95,3 +95,33 @@ share 10, and source-lineage 73 intercepted GETs, all PASS, zero external
 requests or unexpected page errors. This remains synthetic-only; no live
 API, actual quota, production, accessibility certification or new 50k
 performance claim.
+
+## Concurrent hold / raw zero correction
+
+Independent review of `6f90d7af6ff768876da91bf198cd766149f0ef97`
+found that an effective global hold could hide raw zero for the already
+running comparison when its body completed after hold expiry. Store the raw
+observation on that action, independently retain the effective hold for
+display/admission, and propagate an independent `chainStopped` bit to the
+Explore and network batch continuation guards. A new explicit request
+after expiry is allowed; no background retry.
+
+The real client is exercised with synthetic concurrent responses and a
+controlled response stream in ten worlds: default, precise, next page,
+repository and forks, each with raw zero or positive. A concurrent 429
+with remaining7 and Retry-After1 is released first, then the successful
+response headers, then its body after the mocked hold expires. The three
+comparison chains must make no next GET on raw zero; positive controls
+continue, separately returned repository/forks expose the raw stop despite
+effective remaining7, and explicit later retry makes one request. Replacing
+raw action rate with effective hold or suppressing the propagated stop bit
+is detected: total 12/12 actual source mutants.
+
+Windows/WSL each 20/20 unit and all applicable formal PASS. Native Chrome
+159 reliability32 synthetic GET PASS adds actual network batch zero after
+100→200 rows and a single explicit continuation to 300, zero unexpected
+requests/errors. The ordinary UI serializes owner lookup and batch loading;
+concurrent delayed-body overlap is exercised by the actual transport
+fixture, not falsely claimed as a concurrent native UI action. Existing
+Explore zero, deadline, cancel, pinned-page and focus acceptance retained.
+No live API, production, or actual rate-limit claim.

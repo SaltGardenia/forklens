@@ -161,8 +161,10 @@ export function createGitHubClient(fetchImpl = globalThis.fetch, {clock=Date.now
       if (error?.name === 'AbortError') throw error;
       throw new GitHubError('Unable to reach GitHub. Check your connection; moved repositories may require their current name.');
     }
-    const rate=observe(rateInfo(response.headers,response.status,clock()));
-    action.rate=rate;
+    const rawRate=rateInfo(response.headers,response.status,clock());
+    // Action-local exhaustion cannot be masked by a longer global hold.
+    action.rate=rawRate;
+    const rate=observe(rawRate);
     if (!response.ok) {
       void response.body?.cancel().catch(() => {});
       throw new GitHubError(errorMessage(response.status, response.headers, rate), rate);
@@ -170,7 +172,7 @@ export function createGitHubClient(fetchImpl = globalThis.fetch, {clock=Date.now
     try {
       const data = await boundedJson(response,requestSignal);
       if(requestSignal.aborted)throw abortError(requestSignal);
-      return { data, rate, next: /(?:^|[,;]\s*)rel\s*=\s*"next"/i.test(response.headers.get('link') || '') };
+      return { data, rate, chainStopped:rawRate.remaining===0, next: /(?:^|[,;]\s*)rel\s*=\s*"next"/i.test(response.headers.get('link') || '') };
     } catch (error) {
       if(requestSignal.aborted){
         if(requestSignal.reason?.name==='TimeoutError')throw new GitHubError('GitHub request timed out. Try again explicitly.',rate);
@@ -183,12 +185,12 @@ export function createGitHubClient(fetchImpl = globalThis.fetch, {clock=Date.now
 
   async function repository(ref, signal) {
     const result = await get(apiRepositoryUrl(ref), signal);
-    return { repo: normalizeRepository(result.data, ref), rate: result.rate };
+    return { repo: normalizeRepository(result.data, ref), rate: result.rate, chainStopped:result.chainStopped };
   }
   async function forks(upstream, page, signal) {
     const result = await get(apiForksUrl(upstream.ref, page), signal);
     const normalized = normalizeForkPage(result.data, upstream);
-    return { ...normalized, ...pagination(page, normalized.rawCount, result.next), rate: result.rate };
+    return { ...normalized, ...pagination(page, normalized.rawCount, result.next), rate: result.rate, chainStopped:result.chainStopped };
   }
   async function identities(expectedUpstream, expectedFork, signal, action) {
     // Refetch both metadata records rather than guessing branches from old

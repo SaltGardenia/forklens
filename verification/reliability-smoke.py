@@ -19,7 +19,7 @@ def main():
         calls=[];held=[];unexpected=[];errors=[];mode="explore-zero"
         def respond(route,data,headers=None,status=200):
             h={"Access-Control-Allow-Origin":local,"Access-Control-Allow-Headers":"accept,x-github-api-version",
-               "Access-Control-Allow-Methods":"GET, OPTIONS","Access-Control-Expose-Headers":"X-RateLimit-Remaining,X-RateLimit-Reset,Retry-After",
+               "Access-Control-Allow-Methods":"GET, OPTIONS","Access-Control-Expose-Headers":"X-RateLimit-Remaining,X-RateLimit-Reset,Retry-After,Link",
                "Content-Type":"application/json"}
             h.update({"X-RateLimit-Remaining":"42"} if headers is None else headers)
             route.fulfill(status=status,headers=h,body=json.dumps(data))
@@ -34,7 +34,11 @@ def main():
                 r=repo("acme/widgets")
                 if mode in ("explore-zero","chain-zero"):respond(route,r,{"X-RateLimit-Remaining":"0"})
                 else:respond(route,r)
-            elif path=="/repos/acme/widgets/forks":respond(route,[fork("forker/widgets",2)],{})
+            elif path=="/repos/acme/widgets/forks":
+                if mode=="batch-zero":
+                    page=int(params["page"][0]);rows=[fork(f"user{i}/widgets",1000+i) for i in range((page-1)*100,page*100)]
+                    respond(route,rows,{"X-RateLimit-Remaining":"0" if page==2 else "7","Link":'<https://example.invalid>; rel="next"'})
+                else:respond(route,[fork("forker/widgets",2)],{})
             elif path=="/repos/forker/widgets":
                 if mode=="retry-after":respond(route,{},{"Retry-After":"3"},429)
                 else:respond(route,fork("forker/widgets",2),{})
@@ -111,11 +115,18 @@ def main():
             assert len(calls)-n==3
             mode="ok";pg.locator("#compare-more").click();expect(pg.locator("#commits-count")).to_have_text("25 of 25 reported")
             assert len(calls)-n==6
+            mode="batch-zero";pg.locator("#search").click();expect(pg.locator("#loaded-count")).to_have_text("100 loaded")
+            n=len(calls);pg.locator("#network-search").click()
+            expect(pg.locator("#loaded-count")).to_have_text("200 loaded")
+            expect(pg.locator("#network-status")).to_contain_text("rate budget exhausted")
+            assert len(calls)==n+1,calls[n:]
+            pg.locator("#load-more").click();expect(pg.locator("#loaded-count")).to_have_text("300 loaded")
+            assert len(calls)==n+2,calls[n:]
             assert pg.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             assert not unexpected and not errors,(unexpected,errors)
             browser.close()
         print(json.dumps({"passed":True,"synthetic_gets":len(calls),"explore_zero":True,"unknown_display":True,
             "known_retry_wait":True,"chain_zero":True,"cancel_focus":True,"offline":True,"timeout":True,
-            "pinned_cancel_retry":True,"mobile":True,"unexpected":len(unexpected),"page_errors":len(errors)}))
+            "pinned_cancel_retry":True,"batch_raw_zero":True,"mobile":True,"unexpected":len(unexpected),"page_errors":len(errors)}))
     finally:server.terminate();server.wait(timeout=10)
 if __name__=="__main__":main()
