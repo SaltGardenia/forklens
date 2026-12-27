@@ -1,14 +1,14 @@
 import { parseRepository, repositoryUrl, compareWebUrl, commitWebUrl, mergeForks,
-  promisingForks, activitySignal, comparisonObservation, observedComparison, observationSummary, RECENT_DAYS,
-  isCurrent, MAX_PAGES, PAGE_SIZE, NETWORK_BATCH_PAGES, networkDecision, directFork, sameForkIdentity, forkIdentityConflict, repositoryFromFragment, repositoryShareUrl, refChoice, pinnedWebUrl, comparisonExport, MAX_COMPARE_PAGES, DataError } from './core.mjs';
-import { createGitHubClient } from './github.mjs';
+  createForkProjection, activitySignal, comparisonObservation, observedComparison, RECENT_DAYS,
+  isCurrent, MAX_PAGES, PAGE_SIZE, NETWORK_BATCH_PAGES, networkDecision, classifyForkLocator, sameForkIdentity, forkIdentityConflict, repositoryFromFragment, repositoryShareUrl, refChoice, pinnedWebUrl, comparisonExport, MAX_COMPARE_PAGES, DataError } from './core.mjs';
+import { createGitHubClient, LineageConflictError } from './github.mjs';
 
 const $ = id => document.getElementById(id);
 const els = Object.fromEntries([
   'repo-form','repository','search','example','share','share-output','share-url','share-status','search-status','search-error','workspace',
   'repo-link','repo-description','upstream-stars','upstream-forks','upstream-branch','loaded-count',
   'filter','sort','active-only','hide-stale','commit-filter','observed-status','ranking-status','fork-status','fork-error','fork-list','fork-empty','load-more',
-  'page-status','result-prev','result-next','result-status','network-search','network-stop','network-status','owner-lookup','owner-status','compare-panel','compare-placeholder','compare-status','compare-error',
+  'page-status','result-prev','result-next','result-status','network-search','network-stop','network-status','owner-lookup','owner-status','locator-link','compare-panel','compare-placeholder','compare-status','compare-error',
   'compare-result','base-name','base-branch','head-name','head-branch','compare-state','ahead','behind',
   'compare-link','commits-count','commit-list','rate-status','base-kind','head-kind','base-ref','head-ref',
   'pin-defaults','compare-again','compare-more','compare-page-status','compare-page-error','commit-scope',
@@ -16,13 +16,14 @@ const els = Object.fromEntries([
 ].map(id => [id, $(id)]));
 const client = createGitHubClient();
 const RESULT_PAGE_SIZE=200;
+const projectForks=createForkProjection();
 const numbers = new Intl.NumberFormat('en');
 const dates = new Intl.DateTimeFormat('en', { dateStyle:'medium', timeZone:'UTC' });
 const state = {
   generation: 0, compareGeneration: 0, listController: null, compareController: null,
   upstream: null, rows: [], nextPage: null, capped: false, skipped: 0,
   duplicates: 0, page: 0, loading: false, selected: null, observedAt: null, observations: new Map(),
-  comparison: null, compareLoading: false, scan: null, targeted: [], networkStatus: "", ownerStatus: "", resultPage: 0, identityBlocked: false
+  comparison: null, compareLoading: false, scan: null, targeted: [], networkStatus: "", ownerStatus: "", locatorRef: null, resultPage: 0, identityBlocked: false
 };
 
 function text(el, value) { el.textContent = String(value); }
@@ -131,9 +132,8 @@ function renderRepo() {
 function renderForks() {
   const focused = document.activeElement;
   const focusKey = focused instanceof HTMLElement ? focused.dataset.forkKey : null;
-  const available = state.targeted.length?mergeForks(state.rows,state.targeted).rows:state.rows;
-  const rows = promisingForks(available, els.filter.value, els.sort.value, els['active-only'].checked,
-    els['hide-stale'].checked, state.observedAt, state.observations, els['commit-filter'].value);
+  const {available,rows,summary}=projectForks(state.rows,state.targeted,els.filter.value,els.sort.value,
+    els['active-only'].checked,els['hide-stale'].checked,state.observedAt,state.observations,els['commit-filter'].value);
   const lastPage=Math.max(0,Math.ceil(rows.length/RESULT_PAGE_SIZE)-1);
   state.resultPage=Math.min(state.resultPage,lastPage);
   const first=state.resultPage*RESULT_PAGE_SIZE;
@@ -141,7 +141,7 @@ function renderForks() {
   els['result-prev'].hidden=state.resultPage===0;
   els['result-next'].hidden=state.resultPage>=lastPage;
   text(els['result-status'],rows.length?'Results '+(first+1)+'–'+(first+visible.length)+' of '+numbers.format(rows.length)+' matches (all retained metadata searched).':'');
-  const summary = observationSummary(available, state.observations);
+
   text(els['observed-status'], summary.compared + ' of ' + available.length + (state.targeted.length?' listed forks compared':' loaded forks compared') + ' · ' +
     summary.subjects + ' available observed first-page subjects · first 20 / 300 chars each max; no uninspected history searched.');
   text(els['ranking-status'], els.sort.value === 'promising' ?
@@ -199,11 +199,14 @@ function renderForks() {
   els['owner-lookup'].disabled = state.loading || state.compareLoading || state.identityBlocked;
   text(els['network-status'],state.networkStatus);
   text(els['owner-status'],state.ownerStatus);
+  els['locator-link'].hidden=!state.locatorRef||state.identityBlocked;
+  if(state.locatorRef&&!state.identityBlocked)els['locator-link'].href=repositoryUrl(state.locatorRef);
+  else els['locator-link'].removeAttribute('href');
   els['compare-again'].disabled = !state.selected || Boolean(state.scan) || state.identityBlocked;
   els['compare-more'].disabled = state.compareLoading || Boolean(state.scan) || state.identityBlocked;
   text(els['load-more'], state.loading ? 'Loading…' : 'Load next page');
   const pageMessage = state.identityBlocked ? 'Identity conflict: coverage is partial. Explore again to verify current identities.' : state.capped ? 'Reached the ' + MAX_PAGES + '-page limit (' + (PAGE_SIZE * MAX_PAGES) + ' API entries max).' :
-    state.nextPage !== null ? 'Page ' + state.page + ' · load more when ready.' :
+    state.nextPage !== null ? 'Page '+state.page+' complete; next page '+state.nextPage+' (up to '+NETWORK_BATCH_PAGES+' requests per explicit search). Partial coverage.' :
     state.page ? (state.skipped || state.duplicates || state.rows.length !== state.upstream.forks ?
       'API pages exhausted; reported count or skipped/duplicate entries prevent a complete census.' :
       'API pages exhausted; loaded count matches the reported fork count (not a stable or private-network census).') : '';
@@ -216,9 +219,9 @@ function blockIdentity(){
   // Retain previously observed metadata as non-actionable evidence; never
   // substitute a new identity for a selected fork or an already bound result.
   state.identityBlocked=true;state.nextPage=null;state.capped=false;
-  state.observations.clear();resetCompare();
+  state.observations=new Map();resetCompare();
   state.networkStatus='Repository identity changed. Coverage is partial; explore again before comparing or searching.';
-  state.ownerStatus='';
+  state.ownerStatus='';state.locatorRef=null;
   setError(els['fork-error'],state.networkStatus);
 }
 async function loadForkPage(page,generation,controller) {
@@ -291,25 +294,38 @@ async function findOwnerFork(){
   const current=()=>isCurrent(state.generation,generation)&&!controller.signal.aborted;
   const signal=requestSignal(controller);
   try{
-    if(!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(owner))throw new Error('Enter an exact GitHub username in the metadata search field.');
-    ref=parseRepository(owner+'/'+upstream.ref.repo);
+    if(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(owner))ref=parseRepository(owner+'/'+upstream.ref.repo);
+    else {
+      try{ref=parseRepository(owner);}catch{throw new Error('Enter an exact GitHub username or owner/repository in the metadata search field.');}
+    }
   }catch(error){state.ownerStatus=error.message;renderForks();return;}
   state.listController=controller;state.loading=true;
-  state.ownerStatus='Checking '+ref.fullName+'…';renderForks();
+  state.locatorRef=null;state.ownerStatus='Checking '+ref.fullName+'…';renderForks();
   try{
     const result=await client.repository(ref,signal);
     if(!current()||els.filter.value.trim()!==owner)return;
     if(signal.aborted)throw signal.reason;
     updateRate(result.rate);
-    if(!directFork(upstream,result.repo))throw new Error('This exact repository is not a verified direct fork of the selected upstream.');
     const known=mergeForks(state.rows,state.targeted).rows;
-    if(forkIdentityConflict(known,[result.repo])){
-      blockIdentity();return;
+    if(forkIdentityConflict(known,[result.repo])){blockIdentity();return;}
+    const relation=classifyForkLocator(upstream,result.repo);
+    if(relation==='identity_conflict'||relation==='source_conflict'||
+      (relation!=='direct'&&known.some(x=>sameForkIdentity(x,result.repo)))){blockIdentity();return;}
+    if(relation!=='direct'){
+      const reasons={nested:'Reported source matches the selected root; nested candidate',same_root:'Reported same root; descendant relationship unverified',
+        unknown_parent:'Parent identity unavailable',unknown_source:'Source identity unavailable',different_root:'Different reported root',not_fork:'Not a fork'};
+      state.ownerStatus=(reasons[relation]||'Relationship unverified')+'. This is not a verified direct fork of the selected upstream; comparison unavailable.';
+      if(relation==='nested'||relation==='same_root')state.locatorRef=result.repo.ref;
+      return;
     }
     if(!known.some(x=>sameForkIdentity(x,result.repo))){
       if(state.targeted.length>=100)throw new Error('Owner lookup result cap reached; explore again to reset.');
       state.targeted=mergeForks(state.targeted,[result.repo]).rows;
     }
+    // A full URL is a locator, not a filter string; display the exact
+    // canonical name on success so the verified renamed candidate is visible.
+    if(owner.includes('/')){els.filter.value=result.repo.ref.fullName;state.resultPage=0;}
+    state.locatorRef=result.repo.ref;
     state.ownerStatus='Verified direct fork '+result.repo.ref.fullName+'. Owner lookup does not expand paged coverage. Other filters may hide it.';
   }catch(error){
     if(!current()||els.filter.value.trim()!==owner)return;
@@ -325,7 +341,7 @@ function resetExploration() {
   // invalid. A late response can never populate a replacement search.
   state.generation += 1;
   state.listController?.abort();
-  state.scan=null;state.targeted=[];state.networkStatus="";state.ownerStatus="";state.resultPage=0;state.identityBlocked=false;
+  state.scan=null;state.targeted=[];state.networkStatus="";state.ownerStatus="";state.locatorRef=null;state.resultPage=0;state.identityBlocked=false;
   resetCompare();
   state.upstream = null;
   state.rows = [];
@@ -336,7 +352,7 @@ function resetExploration() {
   state.page = 0;
   state.loading = false;
   state.observedAt = Date.now();
-  state.observations.clear();
+  state.observations=new Map();
   els['commit-filter'].value = '';
   els.workspace.hidden = true;
   els.search.disabled = false;
@@ -393,7 +409,7 @@ async function selectFork(row) {
   els['compare-more'].hidden = true;
   setError(els['compare-page-error']);
   // A newly requested comparison supersedes the old observation, even on failure.
-  state.observations.delete(row.id);
+  state.observations=new Map(state.observations);state.observations.delete(row.id);
   renderForks();
   els['compare-placeholder'].hidden = true;
   els['compare-result'].hidden = true;
@@ -418,7 +434,7 @@ async function selectFork(row) {
     updateRate(result.rate);
     const observation = comparisonObservation(result.upstream, result.fork, result.comparison, result.observedAt,result.refs);
     state.upstream = result.upstream;
-    state.observations.set(row.id, observation);
+    state.observations=new Map(state.observations);state.observations.set(row.id, observation);
     state.comparison = result;
     renderRepo();
     renderComparison(result);
@@ -426,6 +442,7 @@ async function selectFork(row) {
     text(els['compare-status'], result.refs ? 'Both refs resolved to immutable commits.' : 'Default branches verified for this comparison.');
   } catch (error) {
     if (isCurrent(state.generation, generation, state.compareGeneration, compareGeneration)) {
+      if(error instanceof LineageConflictError){blockIdentity();renderForks();return;}
       text(els['compare-status'], '');
       handleError(error, els['compare-error']);
     }
@@ -523,6 +540,7 @@ async function loadComparisonPage() {
     renderComparison(result);
   }catch(error){
     if(isCurrent(state.generation,generation,state.compareGeneration,compareGeneration)){
+      if(error instanceof LineageConflictError){blockIdentity();renderForks();return;}
       handleError(error,els['compare-page-error']);
       if(error instanceof DataError){
         state.comparison={...previous,pageBlocked:true,comparison:{...previous.comparison,nextPage:null}};
@@ -570,7 +588,7 @@ els.repository.addEventListener('input', clearShare);
 els.share.addEventListener('click', shareRepository);
 window.addEventListener('hashchange', prefillFragment);
 prefillFragment();
-els.filter.addEventListener('input',()=>{state.ownerStatus='';state.resultPage=0;renderForks();});
+els.filter.addEventListener('input',()=>{state.ownerStatus='';state.locatorRef=null;state.resultPage=0;renderForks();});
 els.sort.addEventListener('change',()=>{state.resultPage=0;renderForks();});
 els['active-only'].addEventListener('change',()=>{state.resultPage=0;renderForks();});
 els['hide-stale'].addEventListener('change',()=>{state.resultPage=0;renderForks();});

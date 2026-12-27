@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGitHubClient, GitHubError } from '../src/github.mjs';
+import { createGitHubClient, GitHubError, LineageConflictError } from '../src/github.mjs';
 import { parseRepository, normalizeRepository, DataError } from '../src/core.mjs';
 import { repository, fork, comparison } from './fixtures.mjs';
 
@@ -184,4 +184,38 @@ test('pinned immutable endpoints refuse premature HEAD or ahead-list BASE before
   await assert.rejects(mock.client.nextComparison(first),DataError);
   assert.equal(mock.calls.length,3);
   assert.equal(first.comparison.commits.length,20);
+});
+
+
+test('fresh source consistency gates all comparison entrypoints before any ref or compare GET',async()=>{
+  const consistent={id:1,full_name:'acme/widgets'};
+  const goodTarget=normalizeRepository(fork('forker/widgets',{source:consistent}));
+  for(const source of [{id:9,full_name:'other/root'},{id:1,full_name:'wrong/root'},
+    {id:9,full_name:'acme/widgets'},{full_name:'acme/widgets'}]){
+    const fresh=()=>[json(repository('acme/widgets')),json(fork('forker/widgets',{source}))];
+    for(const run of [c=>c.compare(upstream,goodTarget),c=>c.comparePrecise(upstream,goodTarget,choices)]){
+      const mock=fake(fresh());await assert.rejects(run(mock.client),LineageConflictError);
+      assert.equal(mock.calls.length,2);
+    }
+    const initial=await fake(exactInitial()).client.comparePrecise(upstream,target,choices);
+    const mock=fake(fresh());
+    await assert.rejects(mock.client.nextComparison(initial),LineageConflictError);
+    assert.equal(mock.calls.length,2);assert.equal(initial.comparison.commits.length,20);
+  }
+  // Complete matching source and absent source are valid direct parent
+  // histories. Missing optional source does not fabricate a conflict.
+  for(const source of [consistent,undefined]){
+    const mock=fake([json(repository('acme/widgets')),json(fork('forker/widgets',{source})),json(comparison())]);
+    assert.equal((await mock.client.compare(upstream,goodTarget)).comparison.ahead,2);
+    assert.equal(mock.calls.length,3);
+  }
+  const oldRoot={id:10,full_name:'origin/root'},newRoot={id:11,full_name:'other/root'};
+  const oldBase=normalizeRepository(fork('acme/widgets',{id:1,parent:oldRoot,source:oldRoot}));
+  const oldFork=normalizeRepository(fork('forker/widgets',{source:oldRoot}));
+  // Fresh metadata agrees with itself but contradicts the previous known
+  // root, even though the selected parent pair and both repository IDs match.
+  const changed=fake([json(fork('acme/widgets',{id:1,parent:newRoot,source:newRoot})),
+    json(fork('forker/widgets',{source:newRoot}))]);
+  await assert.rejects(changed.client.compare(oldBase,oldFork),LineageConflictError);
+  assert.equal(changed.calls.length,1);
 });

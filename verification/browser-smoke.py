@@ -184,12 +184,21 @@ def main():
             # Supplied parent name alone is not a proof of stable identity.
             # Both negative cases must stop before any comparison GET.
             compare_before = sum("/compare/" in path for path, _ in calls)
-            for parent_fault in ("missing", "wrong"):
-                page.get_by_role("button", name="Compare forker/widgets").click()
-                expect(page.locator("#compare-error")).to_contain_text("no longer verified as a direct fork")
-                expect(page.locator("#compare-result")).to_be_hidden()
-                assert sum("/compare/" in path for path, _ in calls) == compare_before
+            parent_fault = "missing"
+            page.get_by_role("button", name="Compare forker/widgets").click()
+            expect(page.locator("#compare-error")).to_contain_text("no longer verified as a direct fork")
+            expect(page.locator("#compare-result")).to_be_hidden()
+            assert sum("/compare/" in path for path, _ in calls) == compare_before
+            parent_fault = "wrong"
+            page.get_by_role("button", name="Compare forker/widgets").click()
+            expect(page.locator("#network-status")).to_contain_text("identity changed")
+            expect(page.locator("#compare-result")).to_be_hidden()
+            expect(page.get_by_role("button",name="Compare forker/widgets")).to_be_disabled()
+            assert sum("/compare/" in path for path, _ in calls) == compare_before
             parent_fault = None
+            page.locator("#search").click()
+            expect(page.locator("#loaded-count")).to_have_text("100 loaded")
+            expect(page.get_by_role("button",name="Compare forker/widgets")).to_be_enabled()
             comparison_fault = "contradictory"
             page.get_by_role("button", name="Compare forker/widgets").click()
             expect(page.locator("#compare-error")).to_contain_text("inconsistent comparison counts")
