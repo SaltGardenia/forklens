@@ -13,9 +13,31 @@ connection, backend, telemetry, or API billing is required.
 
 Open http://127.0.0.1:4173/ and enter a public repository as owner/repository or
 a canonical HTTPS GitHub repository URL (a clone suffix is also accepted).
+Choosing **Try an example** or opening a share link only fills the repository
+field. Select **Explore forks** to make requests. **Copy share link** creates
+a canonical fragment such as `/#repo=octocat%2FHello-World`; it preserves the
+current hosting path, strips unrelated query parameters, and does not include
+credentials or trigger exploration. If clipboard access fails, select the
+displayed link and copy it manually.
+
 The local server only listens on loopback and serves a literal static asset
 allowlist. Stop it with Ctrl+C. Use npm start -- --port 4174 for a different
 local port.
+
+## Offline Pages bundle (0.2 preparation)
+
+To prepare the exact five static assets for local review, provide a new
+output directory:
+
+    node scripts/pages-bundle.mjs --output /path/to/new-directory
+
+The command writes only index.html, styles.css, and the three src modules,
+prints their SHA-256 hashes, refuses an existing destination, and performs
+no network or deployment operation. The synthetic native browser fixture
+serves that bundle at a Pages-style subpath. The manual Pages workflow requires separate approval and exact main CI
+before running; see [the release gate](verification/PAGES-RELEASE.md).
+Actual hosting, MIME behavior, public API requests and live rate limits
+remain unverified. See [the 0.2 receipt](verification/ROADMAP-02.md).
 
 ## What it does
 

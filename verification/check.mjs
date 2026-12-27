@@ -208,3 +208,9 @@ for(const [label,old,replacement,detect] of controls){
 console.log('PASS: '+parserWorlds.length+' parser/origin worlds ('+p.accepted+' accept); '+pageWorlds.length+
   ' pagination worlds (20 continue, 5 capped); '+compareWorlds.length+' comparison worlds (48 accept); '+
   '90 generation worlds (3 list/9 compare admits); 13 lineage pairs and 3 duplicate witnesses; '+controls.length+'/'+controls.length+' actual source mutants detected.');
+
+await import('./share-check.mjs');
+
+await import('./pages-release-check.mjs');
+
+await import('./pages-recheck.mjs');
