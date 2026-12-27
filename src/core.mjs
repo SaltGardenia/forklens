@@ -1,0 +1,215 @@
+export const PAGE_SIZE = 100;
+export const MAX_PAGES = 5;
+export const COMMIT_PAGE_SIZE = 20;
+
+const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
+const REPO = /^[A-Za-z0-9._-]{1,100}$/;
+const PAIR = /^([^/]+)\/([^/]+)$/;
+const GITHUB_URL = /^https:\/\/github\.com\/([^/?#]+)\/([^/?#]+)\/?$/i;
+
+export class InputError extends Error {}
+export class DataError extends Error {}
+
+export function parseRepository(input) {
+  if (typeof input !== 'string') throw new InputError('Enter an owner/repository or a GitHub URL.');
+  const value = input.trim();
+  if (!value || value.length > 256) throw new InputError('Enter an owner/repository or a GitHub URL.');
+  const url = GITHUB_URL.exec(value);
+  const match = url || PAIR.exec(value);
+  if (!match) throw new InputError('Use owner/repository or https://github.com/owner/repository.');
+  const owner = match[1];
+  const repo = url && match[2].endsWith('.git') ? match[2].slice(0, -4) : match[2];
+  if (!OWNER.test(owner) || owner.includes('--') || !REPO.test(repo) || repo === '.' || repo === '..') {
+    throw new InputError('That owner or repository name is not valid.');
+  }
+  return Object.freeze({ owner, repo, fullName: owner + '/' + repo });
+}
+
+export function sameRepository(a, b) {
+  return a.fullName.toLowerCase() === b.fullName.toLowerCase();
+}
+
+export function validBranch(value) {
+  if (typeof value !== 'string' || !value || value.length > 255 ||
+      value === '@' || value.startsWith('-') || value.endsWith('.') ||
+      /[\x00-\x20\x7f~^:?*\\[]/.test(value) || value.includes('..') || value.includes('@{')) {
+    return false;
+  }
+  if (value.split('/').some(part => !part || part.startsWith('.') || part.endsWith('.lock'))) return false;
+  try { encodeURIComponent(value); return true; } catch { return false; }
+}
+
+function repoSegment(ref) {
+  const canonical = parseRepository(ref.fullName);
+  if (canonical.owner !== ref.owner || canonical.repo !== ref.repo) throw new InputError('Invalid repository reference.');
+  return encodeURIComponent(canonical.owner) + '/' + encodeURIComponent(canonical.repo);
+}
+
+export function repositoryUrl(ref) {
+  return 'https://github.com/' + repoSegment(ref);
+}
+export function apiRepositoryUrl(ref) {
+  return 'https://api.github.com/repos/' + repoSegment(ref);
+}
+export function apiForksUrl(ref, page) {
+  if (!Number.isInteger(page) || page < 1 || page > MAX_PAGES) throw new InputError('Fork page limit exceeded.');
+  return apiRepositoryUrl(ref) + '/forks?sort=stargazers&per_page=' + PAGE_SIZE + '&page=' + page;
+}
+function comparePath(upstream, fork) {
+  if (!validBranch(upstream.defaultBranch) || !validBranch(fork.defaultBranch)) throw new DataError('A default branch is not usable.');
+  repoSegment(upstream.ref);
+  repoSegment(fork.ref);
+  const base = encodeURIComponent(upstream.ref.owner + ':' + upstream.defaultBranch);
+  const head = encodeURIComponent(fork.ref.owner + ':' + fork.defaultBranch);
+  return '/compare/' + base + '...' + head;
+}
+export function compareWebUrl(upstream, fork) {
+  return repositoryUrl(upstream.ref) + comparePath(upstream, fork);
+}
+export function compareApiUrl(upstream, fork) {
+  return apiRepositoryUrl(upstream.ref) + comparePath(upstream, fork) + '?per_page=' + COMMIT_PAGE_SIZE + '&page=1';
+}
+export function commitWebUrl(ref, sha) {
+  if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(sha)) throw new DataError('Invalid commit identity.');
+  return repositoryUrl(ref) + '/commit/' + sha;
+}
+const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const natural = value => Number.isSafeInteger(value) && value >= 0;
+const safeText = (value, max) => typeof value === 'string' ? value.slice(0, max) : '';
+function dateValue(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(value) || !Number.isFinite(Date.parse(value))) return null;
+  return value;
+}
+function parseCanonical(value) {
+  if (typeof value !== 'string' || !PAIR.test(value)) throw new DataError('Invalid repository identity returned by GitHub.');
+  try {
+    const parsed = parseRepository(value);
+    if (parsed.fullName !== value) throw new Error();
+    return parsed;
+  } catch { throw new DataError('Invalid repository identity returned by GitHub.'); }
+}
+
+export function normalizeRepository(data, expectedRef) {
+  if (!isObject(data) || data.private !== false || (data.visibility !== undefined && data.visibility !== 'public')) {
+    throw new DataError('GitHub did not return a public repository.');
+  }
+  const ref = parseCanonical(data.full_name);
+  if (!isObject(data.owner) || typeof data.owner.login !== 'string' || data.owner.login.toLowerCase() !== ref.owner.toLowerCase() ||
+      typeof data.name !== 'string' || data.name.toLowerCase() !== ref.repo.toLowerCase() ||
+      (expectedRef && !sameRepository(ref, expectedRef))) {
+    throw new DataError('GitHub returned a different repository identity.');
+  }
+  if (!Number.isSafeInteger(data.id) || data.id < 1 || !validBranch(data.default_branch) ||
+      !natural(data.stargazers_count) || !natural(data.forks_count) ||
+      typeof data.archived !== 'boolean' || typeof data.fork !== 'boolean') {
+    throw new DataError('Repository metadata is incomplete or invalid.');
+  }
+  let parent = null;
+  if (isObject(data.parent)) parent = parseCanonical(data.parent.full_name);
+  return Object.freeze({
+    ref, id: data.id, isFork: data.fork, parent,
+    defaultBranch: data.default_branch,
+    description: safeText(data.description, 300),
+    language: safeText(data.language, 60),
+    stars: data.stargazers_count, forks: data.forks_count,
+    pushedAt: dateValue(data.pushed_at), updatedAt: dateValue(data.updated_at),
+    archived: data.archived
+  });
+}
+
+export function directFork(upstream, fork) {
+  return fork.isFork && fork.parent !== null && sameRepository(upstream.ref, fork.parent) &&
+    !sameRepository(upstream.ref, fork.ref) && upstream.id !== fork.id;
+}
+
+export function normalizeForkPage(data, upstream) {
+  if (!Array.isArray(data) || data.length > PAGE_SIZE) throw new DataError('GitHub returned an invalid fork page.');
+  const rows = [];
+  let skipped = 0;
+  for (const entry of data) {
+    try {
+      const fork = normalizeRepository(entry);
+      if (!fork.isFork || sameRepository(fork.ref, upstream.ref) || fork.id === upstream.id ||
+          (fork.parent && !sameRepository(upstream.ref, fork.parent))) throw new DataError('Not a direct fork.');
+      rows.push(fork);
+    } catch (error) {
+      if (!(error instanceof DataError)) throw error;
+      skipped += 1;
+    }
+  }
+  return { rows, skipped, rawCount: data.length };
+}
+
+export function mergeForks(existing, incoming) {
+  const ids = new Set(existing.map(x => x.id));
+  const names = new Set(existing.map(x => x.ref.fullName.toLowerCase()));
+  const rows = existing.slice();
+  let duplicates = 0;
+  for (const fork of incoming) {
+    const key = fork.ref.fullName.toLowerCase();
+    if (ids.has(fork.id) || names.has(key)) { duplicates += 1; continue; }
+    ids.add(fork.id);
+    names.add(key);
+    rows.push(fork);
+  }
+  return { rows, duplicates };
+}
+
+export function pagination(page, rawCount, hasLinkNext) {
+  if (!Number.isInteger(page) || page < 1 || page > MAX_PAGES || !natural(rawCount) ||
+      rawCount > PAGE_SIZE || typeof hasLinkNext !== 'boolean') throw new DataError('Invalid pagination state.');
+  // Do not follow server-supplied links; only construct the next bounded page.
+  // A full page may imply another page even if CORS hides the Link header.
+  const possibleNext = hasLinkNext || rawCount === PAGE_SIZE;
+  return { nextPage: possibleNext && page < MAX_PAGES ? page + 1 : null,
+    capped: possibleNext && page === MAX_PAGES };
+}
+
+export function filterForks(rows, query, sort, activeOnly) {
+  const needle = String(query).trim().toLowerCase();
+  const visible = rows.filter(fork => (!activeOnly || !fork.archived) &&
+    [fork.ref.fullName, fork.description, fork.language, fork.defaultBranch].some(value => value.toLowerCase().includes(needle)));
+  const byName = (a, b) => a.ref.fullName.localeCompare(b.ref.fullName, 'en', { sensitivity: 'base' });
+  const byDate = key => (a, b) => (Date.parse(b[key]) || 0) - (Date.parse(a[key]) || 0) || byName(a, b);
+  const comparators = {
+    stars: (a, b) => b.stars - a.stars || byName(a, b),
+    pushed: byDate('pushedAt'), updated: byDate('updatedAt'),
+    forks: (a, b) => b.forks - a.forks || byName(a, b),
+    name: byName
+  };
+  return visible.sort(comparators[sort] || comparators.stars);
+}
+
+export function normalizeComparison(data) {
+  if (!isObject(data) || !natural(data.ahead_by) || !natural(data.behind_by) ||
+      !natural(data.total_commits) || !Array.isArray(data.commits) || data.commits.length > COMMIT_PAGE_SIZE) {
+    throw new DataError('GitHub returned incomplete comparison data.');
+  }
+  const expected = data.ahead_by > 0 ? (data.behind_by > 0 ? 'diverged' : 'ahead') :
+    (data.behind_by > 0 ? 'behind' : 'identical');
+  if (data.status !== expected || data.commits.length > data.total_commits) {
+    throw new DataError('GitHub returned inconsistent comparison counts.');
+  }
+  const unique = new Set();
+  const commits = data.commits.map(entry => {
+    if (!isObject(entry) || typeof entry.sha !== 'string' ||
+        !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(entry.sha) || unique.has(entry.sha.toLowerCase()) ||
+        !isObject(entry.commit)) throw new DataError('GitHub returned invalid commit data.');
+    unique.add(entry.sha.toLowerCase());
+    return Object.freeze({
+      sha: entry.sha, message: safeText(entry.commit.message, 300).split(/\r?\n/)[0] || 'Untitled commit',
+      author: isObject(entry.author) ? safeText(entry.author.login, 80) : '',
+      date: isObject(entry.commit.author) ? dateValue(entry.commit.author.date) : null
+    });
+  });
+  return Object.freeze({
+    status: expected, ahead: data.ahead_by, behind: data.behind_by,
+    totalCommits: data.total_commits, commits
+  });
+}
+
+
+/** A response may update UI only if both captured operation identities still match. */
+export function isCurrent(generation, captured, compareGeneration = null, capturedCompare = null) {
+  return generation === captured && compareGeneration === capturedCompare;
+}
