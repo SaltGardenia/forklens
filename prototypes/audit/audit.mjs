@@ -21,7 +21,9 @@ function canonicalName(value){
   try{return typeof value==='string'&&parseRepository(value).fullName===value;}catch{return false;}
 }
 function time(value){
-  if(typeof value!=='string')return false;
+  // Match the portable v1 descriptor's four-digit UTC year, then
+  // require an actual calendar instant and exact millisecond roundtrip.
+  if(typeof value!=='string'||!/^[0-9]{4}-/.test(value))return false;
   const t=Date.parse(value);
   return Number.isFinite(t)&&new Date(t).toISOString()===value;
 }

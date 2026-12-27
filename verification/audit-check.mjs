@@ -50,6 +50,7 @@ for(const term of ['SYNTHETIC_SUBJECT_NEVER_EXPORT','SYNTHETIC_AUTHOR_NEVER_EXPO
 const schema=JSON.parse(await readFile(new URL('../prototypes/audit/schema.json',import.meta.url),'utf8'));
 function schemaShape(node,value){
   if(Object.hasOwn(node,'const'))assert.equal(value,node.const);
+  if(Object.hasOwn(node,'pattern'))assert.equal(new RegExp(node.pattern).test(value),true);
   if(node.type==='object'){
     assert.equal(node.additionalProperties,false);
     assert.deepEqual(Object.keys(value).sort(),node.required.slice().sort());
@@ -92,6 +93,49 @@ function worlds(subject){
 }
 const subject={inspectAudit};
 assert.deepEqual(worlds(subject),{admitted:1,mismatches:0});
+// Independent literal expected outcomes and actual published descriptor
+// patterns, not derived from the implementation's time() predicate.
+const timeCases=[
+  ['2026-12-27T15:00:00.000Z',true],['1970-01-01T00:00:00.000Z',true],
+  ['0000-01-01T00:00:00.000Z',true],['9999-12-31T23:59:59.999Z',true],
+  ['+010000-01-01T00:00:00.000Z',false],['-000001-01-01T00:00:00.000Z',false]
+];
+const timeDescriptor=schema.properties.provenance.properties;
+function timeWorlds(subject){
+  let admitted=0,mismatches=0;
+  for(const [value,wanted] of timeCases){
+    const a=structuredClone(good);
+    a.provenance.observed_at=value;a.provenance.last_page_at=value;
+    for(const key of ['observed_at','last_page_at'])
+      assert.equal(new RegExp(timeDescriptor[key].pattern).test(value),wanted);
+    const got=accepted(subject,a);
+    admitted+=Number(got);mismatches+=Number(got!==wanted);
+  }
+  return {admitted,mismatches};
+}
+assert.deepEqual(timeWorlds(subject),{admitted:4,mismatches:0});
+for(const [value,wanted] of timeCases){
+  const r=structuredClone(report);r.observedAt=value;r.lastPageAt=value;
+  const b=bytes(r),h=sha256(b);
+  if(wanted){
+    const a=auditFromExport(b,expected,h),ab=serializeAudit(a);
+    schemaShape(schema,a);
+    assert.equal(a.provenance.observed_at,value);
+    assert.equal(verifyAudit(ab,r,expected,h).source_binding_verified,true);
+  }else{
+    assert.throws(()=>auditFromExport(b,expected,h));
+    const a=structuredClone(good);
+    a.provenance.observed_at=value;a.provenance.last_page_at=value;
+    assert.throws(()=>verifyAudit(bytes(a),r,expected,h));
+  }
+}
+// Exercise each timestamp individually, with ordered dates so neither
+// observation can be refused solely by the chronological guard.
+for(const [key,value] of [['observed_at','-000001-01-01T00:00:00.000Z'],
+  ['last_page_at','+010000-01-01T00:00:00.000Z']]){
+  const a=structuredClone(good);a.provenance[key]=value;
+  assert.equal(accepted(subject,a),false);
+}
 const negatives=[
   a=>a.provenance.hold_plan_sha256='x'.repeat(64),a=>a.provenance.last_page_at='1969-01-01T00:00:00.000Z',
   a=>a.comparison.base.sha=a.comparison.head.sha,a=>a.comparison.head.repository='ACME/widgets',
@@ -235,4 +279,10 @@ const pageMutant=await import('data:text/javascript;base64,'+Buffer.from(
   moduleText(implementation.replace(pageGuard,'true'))).toString('base64'));
 assert.ok(auditPageWorlds(pageMutant).mismatches>0,'surviving page invariant mutant');
 console.log('PASS 8 page-size worlds (5 accepted HOLD) in structural inspection, converter and exact binding; later-page structural guard mutant detected.');
-console.log('PASS 256 audit schema worlds (1 accepted HOLD), 21 authority/evidence/field refusals, unknown/zero/partial controls, 4 malformed and 4 source-binding mismatches, actual 0.4 export/0.5 CLI plan SHA roundtrip, local CLI and 12/12 source mutants.');
+const timeGuard='||!/^[0-9]{4}-/.test(value)';
+assert.equal(implementation.split(timeGuard).length,2);
+const timeMutant=await import('data:text/javascript;base64,'+Buffer.from(
+  moduleText(implementation.replace(timeGuard,''))).toString('base64'));
+assert.equal(timeWorlds(timeMutant).mismatches,2,'extended-year guard mutant not detected');
+console.log('PASS six portable UTC timestamp worlds (four accepted HOLD), both individual field negatives, actual schema patterns/conversion/binding, and extended-year guard mutant.');
+console.log('PASS 256 audit schema worlds (1 accepted HOLD), 21 authority/evidence/field refusals, unknown/zero/partial controls, 4 malformed and 4 source-binding mismatches, actual 0.4 export/0.5 CLI plan SHA roundtrip, local CLI and 13/13 source mutants.');

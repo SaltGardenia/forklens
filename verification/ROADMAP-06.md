@@ -20,7 +20,9 @@ deployment or Agent Ops repo changes.
   provenance, public-access proof, current lineage, CI or security claim.
 - Schema forkLens audit v1 has closed nested fields and exact authority and
   evidence enumerations. Positive source IDs, distinct exact repo/SHA pairs,
-  valid UTC timestamps, reported status/count algebra and loaded/pages/limit
+  canonical four-digit UTC-year millisecond timestamps (matching the
+  portable v1 descriptor, real calendar instant), reported status/count
+  algebra and loaded/pages/limit
   consistency. Only the first page can be short; later pages fill their
   expected size or reach the exact total. The converter inherits #6's
   source-side rule, and standalone structural inspection enforces the
@@ -64,7 +66,15 @@ After exact #6 integration, eight literal page-size worlds (five HOLD,
 three refused) exercise inspection, conversion and source binding,
 including both previous short-later-page findings, valid short first page,
 full/final and cap. One further actual structural guard mutant detected.
-12/12 actual source mutants detected (schema/extra fields, authority,
+Independent exact-head review of 0ec07ddb04010e3c49a6b1c289d861be658099f3
+found ECMAScript extended positive/negative ISO years could pass conversion
+and binding while violating the portable timestamp regex. The correction
+preserves the descriptor and narrows the runtime year to four digits. Six
+literal timestamp worlds (four HOLD including ordinary UTC and boundary
+years, two extended-year refusals), two individually varied timestamp
+fields, actual descriptor patterns, conversion and exact binding, and
+one additional actual guard mutant cover the mismatch.
+13/13 actual source mutants detected (schema/extra fields, authority,
 evidence, digest, distinct repository ID, total/coverage, unknown files,
 exact source binding and inspect false binding).
 
@@ -78,6 +88,11 @@ WSL Git2.34 remains unsupported for actual synthetic merge-tree (previous
 safe refusal/cleanup evidence retained), no install. Existing static
 app assets exact; no redundant native browser replay needed because
 this standalone artifact cannot affect them.
+
+Post-review timestamp correction: Windows and WSL audit checks exit0
+including six timestamp worlds and 13/13 actual mutants; Windows npm test
+19/19 and npm run verify exit0. Unchanged Linux Bash and reviver evidence
+from exact earlier candidate reused; no new real source or consumer action.
 
 This finite oracle and source-binding test prove only the scoped local
 contract, not current provider identity, complete public/repo history,
