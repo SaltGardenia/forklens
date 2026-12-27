@@ -24,8 +24,14 @@ def main():
                 "Access-Control-Expose-Headers":"X-RateLimit-Remaining","X-RateLimit-Remaining":"42",
                 "Content-Type":"application/json"},body=json.dumps(data))
         def detail():
-            return fork("renamed/different",2,source={"matching":info(1,"acme/widgets"),"absent":None,
-                "wrong":info(9,"other/root"),"partial":info(None,"acme/widgets")}[source])
+            value=fork("renamed/different",2,source={"absent":None,"wrong":info(9,"other/root"),
+                "partial":info(None,"acme/widgets")}.get(source,info(1,"acme/widgets")))
+            if source=="parent-change":value["parent"]=info(8,"nested-parent/widgets")
+            if source=="id-change":value["id"]=9
+            if source=="name-change":value=fork("newname/different",2,source=info(1,"acme/widgets"))
+            if source=="nonfork":value["fork"]=False
+            if source=="missing-parent":value["parent"]=None
+            return value
         def dispatch(route):
             req=route.request;url=urlsplit(req.url);origin=url.scheme+"://"+url.netloc
             if origin==local:route.continue_();return
@@ -86,10 +92,33 @@ def main():
             expect(page.locator("#export-json")).to_be_visible();assert len(calls)-n==5
             source="wrong";n=len(calls);page.locator("#compare-more").click();hold()
             assert calls[n:]==["/repos/acme/widgets","/repos/renamed/different"]
+            # Every demonstrated identity loss invalidates a previously
+            # verified pinned export, not merely the incoming page.
+            for fault in ("parent-change","id-change","name-change","nonfork"):
+                source="matching";lookup();choose_precise()
+                page.get_by_role("button",name="Compare renamed/different").click()
+                expect(page.locator("#commits-count")).to_have_text("20 of 25 reported")
+                expect(page.locator("#export-json")).to_be_visible()
+                source=fault;n=len(calls);page.locator("#compare-more").click();hold()
+                assert calls[n:]==["/repos/acme/widgets","/repos/renamed/different"]
+            # Missing parent evidence is unavailable, not known conflicting.
+            # The historical first page remains, clearly blocked for further pages.
+            source="matching";lookup();choose_precise();page.get_by_role("button",name="Compare renamed/different").click()
+            expect(page.locator("#commits-count")).to_have_text("20 of 25 reported")
+            expect(page.locator("#compare-more")).to_be_visible();expect(page.locator("#compare-more")).to_be_enabled()
+            source="missing-parent";n=len(calls);page.locator("#compare-more").click()
+            expect(page.locator("#compare-page-status")).to_contain_text("pagination blocked")
+            expect(page.locator("#export-json")).to_be_visible();expect(page.locator("#compare-more")).to_be_hidden()
+            with page.expect_download() as download:
+                page.locator("#export-json").click()
+            historical=json.loads(Path(download.value.path()).read_text(encoding="utf8"))
+            assert historical["commitPreview"]["paginationBlocked"] is True
+            assert historical["commitPreview"]["loaded"]==20
+            assert calls[n:]==["/repos/acme/widgets","/repos/renamed/different"]
             assert not unexpected and not errors,(unexpected,errors)
             browser.close()
         print(json.dumps({"passed":True,"synthetic_gets":len(calls),"absent_source_positive":True,
-          "default_conflict":True,"precise_conflict":True,"next_conflict_invalidates_export":True,
+          "default_conflict":True,"precise_conflict":True,"next_conflict_invalidates_export":True,"definitive_identity_parent_hold":True,"missing_parent_historical_block":True,
           "unexpected":len(unexpected),"page_errors":len(errors)}))
     finally:server.terminate();server.wait(timeout=10)
 if __name__=="__main__":main()

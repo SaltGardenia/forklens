@@ -148,3 +148,46 @@ final src/github.mjs SHA-256
 40213b13d1e1c5b6384bac32dfdbfecb14a9182939d0ec6a9b27335d04ce8394.
 These final asset bytes are verified through the above actual affected
 native flows, not a new performance receipt or real provider test.
+
+## Definitive fresh identity/parent change versus unavailable metadata
+
+Independent review of 92f83df89bbfb6e58fc441c543a4e878e3b84952 found that
+known direct→nested parent change and same-name/new-ID were still generic
+DataError, which left a historical pinned export. This subsequent correction
+centralizes typed disposition: normalize the response's own canonical pair,
+compare both expected numeric ID/name and fork role, detect changed known
+direct-parent ID or supplied canonical name, and compare known root/source
+pairs including a wrong supplied partial name. Definitive contradictions
+return HOLD even if another field is unavailable. A demonstrated upstream
+change stops after one GET, before an unnecessary candidate request could
+mask it. Contradictory supplied source against known root takes precedence
+over unknown parent. Other missing/partial matching parent, optional absent
+source, transient network and count errors remain ordinary unavailable or
+historical-page handling. This supersedes the earlier ordinary wrong-parent
+behavior where the previously verified direct parent is definitively changed.
+No new destinations, credentials or requests.
+
+17 independent literal typed disposition cases, 45 actual mock-client
+entrypoint cases (15 states × default/precise/next), four actual guard/type
+mutants. Two cross-state reason cases and six actual client controls ensure
+known root conflict cannot disappear behind absent parent or later unavailable
+candidate; one additional actual cross-guard mutant. Prior 12+3 source and
+root-history entrypoint controls and their two mutants retained. Scope is
+finite normalized metadata and mock client, not a real provider guarantee.
+
+Final native Chrome159 source-lineage73 intercepted synthetic GET PASS:
+matching/absent positives; source contradiction and definitive parent→nested,
+new ID, valid canonical rename and no-longer-fork each invalidate old pinned
+selection and export after two metadata GETs, without ref or compare request.
+Missing parent retains previous 20 of 25 as explicitly blocked historical
+JSON (paginationBlocked=true), no new page. Prior browser36, precise39,
+locator12 and identity27 native regressions pass after typed change; final
+source-lineage fixture and Win/WSL 20/20 units and applicable formal rerun
+exit0, Linux Bash gate PASS. Zero actual provider requests or deployment.
+
+Only transport admission and evidence changed since the preceding review;
+final src/github.mjs SHA-256
+56ae3effcec774d1ea14aceca7480bba36f4e101563d90e8c481a7f5d151ffe5.
+App, core, stress fixture and measured receipts unchanged. The performance
+proof remains scoped to the original pre-review benchmark static identity;
+no redundant 50k run or final whole-app performance claim.

@@ -1,6 +1,6 @@
 import {
   apiRepositoryUrl, apiForksUrl, compareApiUrl, normalizeRepository,
-  normalizeForkPage, normalizeComparison, classifyForkLocator, directFork, sameForkIdentity, pagination, DataError,
+  normalizeForkPage, normalizeComparison, classifyForkLocator, directFork, sameForkIdentity, sameRepository, pagination, DataError,
   refChoice, refResolutionUrl, resolvedRef, pinnedApiUrl, pinnedPage, changedFilePreview
 } from './core.mjs';
 
@@ -65,6 +65,32 @@ async function boundedJson(response) {
   }
 }
 
+// Shared fresh comparison admission. Known contradictory observations take
+// HOLD precedence over ordinary missing/unavailable direct-parent evidence.
+function sourceChanged(before,after){
+  return before.source?.id!=null&&after.source!=null&&
+    (!sameRepository(before.source.ref,after.source.ref)||
+      (after.source.id!=null&&before.source.id!==after.source.id));
+}
+function observedRepositoryChanged(before,after){
+  return !sameForkIdentity(before,after)||before.isFork!==after.isFork||sourceChanged(before,after);
+}
+export function freshComparisonDisposition(expectedUpstream,expectedFork,freshUpstream,freshFork){
+  if(observedRepositoryChanged(expectedUpstream,freshUpstream)||observedRepositoryChanged(expectedFork,freshFork))return 'hold';
+  if(directFork(expectedUpstream,expectedFork)&&freshFork.parent!==null&&
+      (!sameRepository(expectedFork.parent.ref,freshFork.parent.ref)||
+       (freshFork.parent.id!==null&&freshFork.parent.id!==expectedFork.parent.id)))return 'hold';
+  const root=freshUpstream.isFork?freshUpstream.source:freshUpstream;
+  const candidateSource=freshFork.source;
+  if(root?.id!=null&&candidateSource!=null&&
+      (!sameRepository(root.ref,candidateSource.ref)||(candidateSource.id!=null&&candidateSource.id!==root.id)))return 'hold';
+  const relation=classifyForkLocator(freshUpstream,freshFork);
+  // Optional absent source is not a contradiction. Changed complete root
+  // pairs or supplied contradictory source are known policy conflicts.
+  if((relation==='identity_conflict'&&directFork(freshUpstream,freshFork))||relation==='source_conflict')return 'hold';
+  return relation==='direct'?'direct':'unavailable';
+}
+
 export function createGitHubClient(fetchImpl = globalThis.fetch) {
   async function get(url, signal) {
     if (signal?.aborted) throw new DOMException('Request canceled.', 'AbortError');
@@ -109,26 +135,20 @@ export function createGitHubClient(fetchImpl = globalThis.fetch) {
   async function identities(expectedUpstream, expectedFork, signal) {
     // Refetch both metadata records rather than guessing branches from old
     // list data. Require direct fork lineage before any cross-repo compare.
-    const upstreamResult = await repository(expectedUpstream.ref, signal);
-    const forkResult = await repository(expectedFork.ref, signal);
-    if (upstreamResult.repo.id !== expectedUpstream.id || forkResult.repo.id !== expectedFork.id) {
-      throw new DataError('A repository identity changed. Explore the upstream again before comparing.');
-    }
-    const freshUpstream=upstreamResult.repo,freshFork=forkResult.repo;
-    const relation=classifyForkLocator(freshUpstream,freshFork);
-    // Missing optional root metadata is not itself a contradiction. But
-    // known root pairs and a repository's fork role cannot silently change
-    // across locator, comparison or a later pinned page.
-    const sourceChanged=(before,after)=>before.source?.id!=null&&after.source?.id!=null&&
-      !sameForkIdentity(before.source,after.source);
-    if((relation==='identity_conflict'&&directFork(freshUpstream,freshFork))||relation==='source_conflict'||
-      expectedUpstream.isFork!==freshUpstream.isFork||
-      sourceChanged(expectedUpstream,freshUpstream)||sourceChanged(expectedFork,freshFork)){
-      throw new LineageConflictError('Repository source or parent identity changed. Explore again before comparing.');
-    }
-    if(relation!=='direct'){
-      throw new DataError('The selected repository is no longer verified as a direct fork of this upstream.');
-    }
+    // Normalize each response's own canonical identity, then compare the
+    // exact expected pair. A valid but different response is a confirmed
+    // identity contradiction, unlike unavailable/malformed metadata.
+    const upstreamMeta=await get(apiRepositoryUrl(expectedUpstream.ref),signal);
+    const upstreamResult={repo:normalizeRepository(upstreamMeta.data),rate:upstreamMeta.rate};
+    // A demonstrated upstream change must not become a generic unavailable
+    // error if the still-unneeded candidate request would later fail.
+    if(observedRepositoryChanged(expectedUpstream,upstreamResult.repo))
+      throw new LineageConflictError('Repository identity or parent/source changed. Explore again before comparing.');
+    const forkMeta=await get(apiRepositoryUrl(expectedFork.ref),signal);
+    const forkResult={repo:normalizeRepository(forkMeta.data),rate:forkMeta.rate};
+    const disposition=freshComparisonDisposition(expectedUpstream,expectedFork,upstreamResult.repo,forkResult.repo);
+    if(disposition==='hold')throw new LineageConflictError('Repository identity or parent/source changed. Explore again before comparing.');
+    if(disposition!=='direct')throw new DataError('The selected repository is no longer verified as a direct fork of this upstream.');
     return {upstream:upstreamResult.repo,fork:forkResult.repo,rate:forkResult.rate||upstreamResult.rate};
   }
   async function compare(expectedUpstream, expectedFork, signal) {

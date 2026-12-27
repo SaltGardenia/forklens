@@ -111,11 +111,13 @@ async function admissionFailures(factory,conflictError){
 }
 assert.equal(await admissionFailures(createGitHubClient,LineageConflictError),0);
 const transport=await readFile(new URL('../src/github.mjs',import.meta.url),'utf8');
-const guardFrom="if((relation==='identity_conflict'&&directFork(freshUpstream,freshFork))||relation==='source_conflict'||";
-const guardTo="if(false||";
+const guardFrom="if((relation==='identity_conflict'&&directFork(freshUpstream,freshFork))||relation==='source_conflict')return 'hold';";
+const guardTo="";
 assert.equal(transport.split(guardFrom).length,2);
-const changedTransport=transport.replace(guardFrom,guardTo)
- .replace("if(relation!=='direct')","if(!directFork(freshUpstream,freshFork))")
+const independentRootGuard="if(root?.id!=null&&candidateSource!=null&&\n      (!sameRepository(root.ref,candidateSource.ref)||(candidateSource.id!=null&&candidateSource.id!==root.id)))return 'hold';";
+assert.equal(transport.split(independentRootGuard).length,2);
+const changedTransport=transport.replace(guardFrom,guardTo).replace(independentRootGuard,'')
+ .replace("return relation==='direct'?'direct':'unavailable';","return directFork(freshUpstream,freshFork)?'direct':'unavailable';")
  .replace("'./core.mjs'",JSON.stringify(new URL('../src/core.mjs',import.meta.url).href));
 const mutantTransport=await import('data:text/javascript;base64,'+Buffer.from(changedTransport).toString('base64'));
 assert.ok(await admissionFailures(mutantTransport.createGitHubClient,mutantTransport.LineageConflictError)>0);
@@ -138,15 +140,107 @@ async function changedRootFailures(factory,conflictError){
    else if(kind==='precise')await mock.client.comparePrecise(oldBase,oldFork,choices);
    else await mock.client.compare(oldBase,oldFork);
   }catch(e){blocked=e instanceof conflictError;}
-  misses+=Number(!blocked||mock.calls.length!==2);
+  misses+=Number(!blocked||mock.calls.length!==1);
  }
  return misses;
 }
 assert.equal(await changedRootFailures(createGitHubClient,LineageConflictError),0);
-const priorRootGuard="sourceChanged(expectedUpstream,freshUpstream)||sourceChanged(expectedFork,freshFork)";
+const priorRootGuard="||sourceChanged(before,after)";
 assert.equal(transport.split(priorRootGuard).length,2);
-const changedRootTransport=transport.replace(priorRootGuard,'false')
+const changedRootTransport=transport.replace(priorRootGuard,'')
  .replace("'./core.mjs'",JSON.stringify(new URL('../src/core.mjs',import.meta.url).href));
 const rootMutant=await import('data:text/javascript;base64,'+Buffer.from(changedRootTransport).toString('base64'));
 assert.equal(await changedRootFailures(rootMutant.createGitHubClient,rootMutant.LineageConflictError),3);
 console.log('PASS 3 prior-root contradiction negatives across comparison entrypoints, 1 additional history guard mutant.');
+
+// Reason-specific complete/unknown/refused matrix. A previous direct
+// parent + a newly supplied wrong parent is different from absent evidence.
+import {freshComparisonDisposition} from '../src/github.mjs';
+const rawBase=()=>repository('acme/widgets');
+const rawTarget=(patch={})=>fork('target/widgets',{id:7,source:info(1,'acme/widgets'),...patch});
+const transitions=[
+ ['matching',rawBase(),rawTarget(),'direct'],
+ ['source absent',rawBase(),rawTarget({source:undefined}),'direct'],
+ ['parent absent',rawBase(),rawTarget({parent:null}),'unavailable'],
+ ['parent same name no ID',rawBase(),rawTarget({parent:info(undefined,'acme/widgets')}),'unavailable'],
+ ['parent changed both same root',rawBase(),rawTarget({parent:info(8,'intermediate/widgets')}),'hold'],
+ ['parent changed ID',rawBase(),rawTarget({parent:info(8,'acme/widgets')}),'hold'],
+ ['parent changed name',rawBase(),rawTarget({parent:info(1,'other/widgets')}),'hold'],
+ ['parent different supplied name missing ID',rawBase(),rawTarget({parent:info(undefined,'other/widgets')}),'hold'],
+ ['candidate ID changed',rawBase(),rawTarget({id:9}),'hold'],
+ ['candidate canonical name changed',rawBase(),fork('renamed/widgets',{id:7,source:info(1,'acme/widgets')}),'hold'],
+ ['upstream ID changed',repository('acme/widgets',{id:9}),rawTarget(),'hold'],
+ ['upstream name changed',repository('renamed/widgets',{id:1}),rawTarget(),'hold'],
+ ['candidate no longer fork',rawBase(),rawTarget({fork:false}),'hold'],
+ ['source changed',rawBase(),rawTarget({source:info(9,'other/root')}),'hold'],
+ ['casefold exact pair',repository('ACME/Widgets'),fork('TARGET/Widgets',{id:7,source:info(1,'acme/widgets')}),'direct']
+];
+function dispositionFailures(fn){
+ let wrong=0;
+ for(const [name,base,head,wanted] of transitions)
+  wrong+=Number(fn(expectedRoot,expectedTarget,actual.normalizeRepository(base),actual.normalizeRepository(head))!==wanted);
+ // An earlier provisional row with no parent evidence is not a prior
+ // verified direct relation; fresh direct positive can establish it.
+ const provisional=actual.normalizeRepository(rawTarget({parent:null,source:undefined}));
+ wrong+=Number(fn(expectedRoot,provisional,expectedRoot,expectedTarget)!=='direct');
+ wrong+=Number(fn(expectedRoot,provisional,expectedRoot,actual.normalizeRepository(rawTarget({parent:info(8,'intermediate/widgets')})))!=='unavailable');
+ return wrong;
+}
+assert.equal(dispositionFailures(freshComparisonDisposition),0);
+const page2={...page1,commits:Array.from({length:5},(_,i)=>({sha:i===4?HEAD:(21+i).toString(16).padStart(40,'0'),commit:{message:'later'}}))};
+async function transitionFailures(factory,conflictError){
+ let failures=0;
+ for(const [label,freshBase,freshTarget,wanted] of transitions)for(const mode of ['default','precise','next']){
+  const remaining=mode==='default'?[{status:'ahead',ahead_by:1,behind_by:0,total_commits:1,commits:[{sha:HEAD,commit:{message:'fixture'}}]}]:
+   mode==='precise'?[{name:'main',commit:{sha:BASE}},{sha:HEAD},page1]:[page2];
+  const m=mockClient(factory,[freshBase,freshTarget,...remaining]);
+  let got='direct';
+  try{
+   if(mode==='next')await m.client.nextComparison(prior);
+   else if(mode==='precise')await m.client.comparePrecise(expectedRoot,expectedTarget,choices);
+   else await m.client.compare(expectedRoot,expectedTarget);
+  }catch(error){got=error instanceof conflictError?'hold':error instanceof actual.DataError?'unavailable':'other';}
+  const calls=wanted==='direct'?(mode==='precise'?5:3):label.startsWith('upstream ')?1:2;
+  failures+=Number(got!==wanted||m.calls.length!==calls);
+ }
+ return failures;
+}
+assert.equal(await transitionFailures(createGitHubClient,LineageConflictError),0);
+for(const [before,after] of [
+ ["!sameForkIdentity(before,after)||",""],
+ ["before.isFork!==after.isFork||",""],
+ ["(freshFork.parent.id!==null&&freshFork.parent.id!==expectedFork.parent.id)))return 'hold';","(freshFork.parent.id!==null&&freshFork.parent.id!==expectedFork.parent.id)))return 'unavailable';"],
+ ["if(disposition==='hold')throw new LineageConflictError","if(disposition==='hold')throw new DataError"]
+]){
+ assert.equal(transport.split(before).length,2,before);
+ const changed=transport.replace(before,after).replace("'./core.mjs'",JSON.stringify(new URL('../src/core.mjs',import.meta.url).href));
+ const mod=await import('data:text/javascript;base64,'+Buffer.from(changed).toString('base64'));
+ assert.ok(dispositionFailures(mod.freshComparisonDisposition)>0||
+   await transitionFailures(mod.createGitHubClient,mod.LineageConflictError)>0,before);
+}
+console.log('PASS 17 explicit typed disposition cases, 45 actual comparison entrypoint cases, four additional conflict/invalidation mutants.');
+
+// Cross-state precedence: a missing parent cannot hide a separately known
+// contradictory supplied root. First GET definitive upstream root/name
+// changes also stop even if candidate metadata is unavailable.
+const absentTarget=actual.normalizeRepository(rawTarget({source:undefined}));
+const contradictory=actual.normalizeRepository(rawTarget({source:info(9,'other/root'),parent:null}));
+assert.equal(freshComparisonDisposition(expectedRoot,absentTarget,expectedRoot,contradictory),'hold');
+const partialOldRoot=actual.normalizeRepository(fork('acme/widgets',{id:1,parent:oldRoot,source:info(undefined,'other/root')}));
+assert.equal(freshComparisonDisposition(oldBase,oldFork,partialOldRoot,oldFork),'hold');
+const priorAbsent=await mockClient(createGitHubClient,[repository('acme/widgets'),rawTarget({source:undefined}),
+ {name:'main',commit:{sha:BASE}},{sha:HEAD},page1]).client.comparePrecise(expectedRoot,absentTarget,choices);
+for(const kind of ['default','precise','next']){
+ const mock=mockClient(createGitHubClient,[repository('acme/widgets'),rawTarget({source:info(9,'other/root'),parent:null})]);
+ const invoke=()=>kind==='next'?mock.client.nextComparison(priorAbsent):kind==='precise'?
+  mock.client.comparePrecise(expectedRoot,absentTarget,choices):mock.client.compare(expectedRoot,absentTarget);
+ await assert.rejects(invoke,LineageConflictError);assert.equal(mock.calls.length,2);
+ const unavailable=mockClient(createGitHubClient,[fork('acme/widgets',{id:1,parent:oldRoot,source:info(undefined,'other/root')})]);
+ const invokeEarly=()=>kind==='next'?unavailable.client.nextComparison(oldPinned):kind==='precise'?
+  unavailable.client.comparePrecise(oldBase,oldFork,choices):unavailable.client.compare(oldBase,oldFork);
+ await assert.rejects(invokeEarly,LineageConflictError);assert.equal(unavailable.calls.length,1);
+}
+const crossMutant=await import('data:text/javascript;base64,'+Buffer.from(transport.replace(independentRootGuard,'')
+ .replace("'./core.mjs'",JSON.stringify(new URL('../src/core.mjs',import.meta.url).href))).toString('base64'));
+assert.equal(crossMutant.freshComparisonDisposition(expectedRoot,absentTarget,expectedRoot,contradictory),'unavailable');
+console.log('PASS contradictory-source/unknown-parent precedence and known partial-root name conflict, six actual entrypoint controls, one additional cross-guard mutant.');

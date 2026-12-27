@@ -217,5 +217,5 @@ test('fresh source consistency gates all comparison entrypoints before any ref o
   const changed=fake([json(fork('acme/widgets',{id:1,parent:newRoot,source:newRoot})),
     json(fork('forker/widgets',{source:newRoot}))]);
   await assert.rejects(changed.client.compare(oldBase,oldFork),LineageConflictError);
-  assert.equal(changed.calls.length,2);
+  assert.equal(changed.calls.length,1);
 });
