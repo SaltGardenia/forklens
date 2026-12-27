@@ -50,8 +50,12 @@ remain unverified. See [the 0.2 receipt](verification/ROADMAP-02.md).
   evidence of staleness. These are signals, not a maintenance or quality score.
 - Search more of network explicitly loads up to ten additional public fork
   metadata pages per click, with a hard ceiling of 500 pages (50,000 API entries)
-  per exploration; stop, resume manually, or load one page. Known exhausted
-  rate budgets stop the batch, and errors/timeouts retain existing results.
+  per exploration; stop, resume manually, or load one page. A reported zero
+  budget stops the current action, including chained comparison requests.
+  Known future reset/Retry-After limits (integer seconds) refuse new requests
+  until an explicit action after the displayed time; unavailable headers remain
+  unknown, not an inferred renewed quota. Each GET and body read has a
+  15-second browser deadline; errors/cancellation retain appropriate prior results.
   API exhaustion, reported counts, skipped/duplicate rows and cap/partial
   coverage are displayed without claiming a stable, private or nested census.
 - Find owner or exact repository accepts a username (same-name shortcut), an
@@ -74,7 +78,10 @@ remain unverified. See [the 0.2 receipt](verification/ROADMAP-02.md).
   Only a pinned comparison can explicitly load additional pages (up to five
   pages / 100 commits, each page rechecks repository identity and lineage).
   Contradictory counts or an incomplete direct-lineage identity refuse rather
-  than display a misleading comparison.
+  than display a misleading comparison. Cancel an in-flight comparison or
+  pinned page explicitly; a canceled later page retains the previous verified
+  page and permits a new explicit request. Export is unavailable while a new
+  comparison/page is pending, and definitive identity conflicts clear it.
 - Compare a fork explicitly to retain its latest successful observed ahead/behind
   counts, refs, observation time and available bounded first-page subjects for this
   exploration. Search observed commit subjects locally, across only those

@@ -105,7 +105,7 @@
           </div>
         </section>
 
-        <section class="panel compare-panel" id="compare-panel" aria-labelledby="compare-title" aria-busy="false">
+        <section class="panel compare-panel" id="compare-panel" aria-labelledby="compare-title" aria-busy="false" tabindex="-1">
           <div class="section-heading"><div><div class="eyebrow">Inspect</div><h2 id="compare-title">Branch comparison</h2></div><span class="branch-icon" aria-hidden="true">⇄</span></div>
           <details class="ref-controls" id="precise-controls">
             <summary>Precise comparison (optional)</summary>
@@ -121,6 +121,7 @@
             <p>See how many commits it is ahead or behind the upstream. Use default branches or choose precise refs above.</p>
           </div>
           <p id="compare-status" class="status-line" role="status" aria-live="polite"></p>
+          <button id="compare-cancel" class="secondary" type="button" hidden>Cancel comparison request</button>
           <p id="compare-error" class="error-box" role="alert" hidden></p>
           <div id="compare-result" hidden>
             <div class="branch-pair">

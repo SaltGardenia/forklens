@@ -78,6 +78,12 @@ budget, stops on error/rate limit, and does not require exhausting the quota.
 
 ### P2 - Request-budget and reliability polish
 
+Implemented candidate scope: last-observed quota/reset/unknown state, explicit
+rate hold/retry, per-GET deadline and cancel with focus recovery and valid
+pinned-page retry. [P2 verification](verification/ROADMAP-P2.md). Publication
+remains gated; real quota availability and full accessibility conformance
+are not inferred from synthetic acceptance.
+
 - Improve visibility of known/unknown public API budget, reset timing, timeouts,
   cancellation, manual retry and progress without background polling.
 - Verify useful browser accessibility and slow/offline behavior; show actionable

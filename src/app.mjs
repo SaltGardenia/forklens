@@ -1,7 +1,7 @@
 import { parseRepository, repositoryUrl, compareWebUrl, commitWebUrl, mergeForks,
   createForkProjection, activitySignal, comparisonObservation, observedComparison, RECENT_DAYS,
   isCurrent, MAX_PAGES, PAGE_SIZE, NETWORK_BATCH_PAGES, networkDecision, classifyForkLocator, sameForkIdentity, forkIdentityConflict, repositoryFromFragment, repositoryShareUrl, refChoice, pinnedWebUrl, comparisonExport, MAX_COMPARE_PAGES, DataError } from './core.mjs';
-import { createGitHubClient, LineageConflictError } from './github.mjs';
+import { createGitHubClient, LineageConflictError, rateDecision } from './github.mjs';
 
 const $ = id => document.getElementById(id);
 const els = Object.fromEntries([
@@ -9,7 +9,7 @@ const els = Object.fromEntries([
   'repo-link','repo-description','upstream-stars','upstream-forks','upstream-branch','loaded-count',
   'filter','sort','active-only','hide-stale','commit-filter','observed-status','ranking-status','fork-status','fork-error','fork-list','fork-empty','load-more',
   'page-status','result-prev','result-next','result-status','network-search','network-stop','network-status','owner-lookup','owner-status','locator-link','compare-panel','compare-placeholder','compare-status','compare-error',
-  'compare-result','base-name','base-branch','head-name','head-branch','compare-state','ahead','behind',
+  'compare-result','compare-cancel','base-name','base-branch','head-name','head-branch','compare-state','ahead','behind',
   'compare-link','commits-count','commit-list','rate-status','base-kind','head-kind','base-ref','head-ref',
   'pin-defaults','compare-again','compare-more','compare-page-status','compare-page-error','commit-scope',
   'compare-files','file-count','file-scope','export-md','export-json','compare-source-time','precise-controls'
@@ -42,20 +42,27 @@ function externalLink(label, url) {
   return el;
 }
 function updateRate(rate) {
-  if (!rate) return;
-  const remaining = rate.remaining === null ? 'Remaining unknown' : numbers.format(rate.remaining) + ' requests remaining';
-  let reset = '';
-  if (rate.reset !== null) {
-    const date = new Date(rate.reset * 1000);
-    if (Number.isFinite(date.getTime())) reset = ' · resets ' + date.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
+  if(!rate){
+    text(els['rate-status'],'GitHub public API · latest request budget unknown (no usable response).');
+    return;
   }
-  text(els['rate-status'], 'GitHub public API · ' + remaining + reset);
+  const disposition=rateDecision(rate,Date.now());
+  const remaining=rate.remaining===null?'Remaining unknown':'Last reported '+numbers.format(rate.remaining)+' remaining';
+  const iso=ms=>Number.isFinite(new Date(ms).getTime())?new Date(ms).toISOString():null;
+  const reset=rate.reset===null?null:iso(rate.reset*1000);
+  const retry=rate.retryAt===null?null:iso(rate.retryAt);
+  const observed=iso(rate.observedAt);
+  const detail={wait:'Known limit active as of this check; wait and retry explicitly.',expired:'Reported reset/retry time passed; next explicit request rechecks.',
+    zero:'Zero reported; reset unknown. Retry explicitly later.',unknown:'No reliable remaining budget.',available:'Public budget is shared and may change.'};
+  text(els['rate-status'],'GitHub public API · '+remaining+(observed?' · observed '+observed:'')+
+    (reset?' · reset '+reset:'')+(retry?' · retry after '+retry:'')+' · '+(detail[disposition]||detail.unknown));
 }
 function handleError(error, el) {
   if (error?.name === 'AbortError') return;
-  updateRate(error?.rate);
+  if(error&&Object.hasOwn(error,'rate'))updateRate(error.rate);
   setError(el, error instanceof Error ? error.message : 'An unexpected error occurred.');
 }
+
 function dateLabel(value) {
   return value ? dates.format(new Date(value)) : 'Unknown';
 }
@@ -110,6 +117,7 @@ function resetCompare() {
   els['precise-controls'].open=false;
   els['compare-again'].disabled = true;
   els['compare-more'].hidden = true;
+  els['compare-cancel'].hidden=true;
   setError(els['compare-page-error']);
   els['compare-panel'].setAttribute('aria-busy', 'false');
   els['compare-placeholder'].hidden = false;
@@ -204,9 +212,12 @@ function renderForks() {
   else els['locator-link'].removeAttribute('href');
   els['compare-again'].disabled = !state.selected || Boolean(state.scan) || state.identityBlocked;
   els['compare-more'].disabled = state.compareLoading || Boolean(state.scan) || state.identityBlocked;
+  els['compare-cancel'].hidden=!state.compareLoading;
+  els['compare-cancel'].disabled=!state.compareLoading||Boolean(state.compareController?.signal.aborted);
+  els['export-md'].disabled=els['export-json'].disabled=state.compareLoading||state.identityBlocked;
   text(els['load-more'], state.loading ? 'Loading…' : 'Load next page');
   const pageMessage = state.identityBlocked ? 'Identity conflict: coverage is partial. Explore again to verify current identities.' : state.capped ? 'Reached the ' + MAX_PAGES + '-page limit (' + (PAGE_SIZE * MAX_PAGES) + ' API entries max).' :
-    state.nextPage !== null ? 'Page '+state.page+' complete; next page '+state.nextPage+' (up to '+NETWORK_BATCH_PAGES+' requests per explicit search). Partial coverage.' :
+    state.nextPage !== null ? (state.page?'Page '+state.page+' complete; ':'No fork pages loaded; ')+'next page '+state.nextPage+' (up to '+NETWORK_BATCH_PAGES+' requests per explicit search). Partial coverage.' :
     state.page ? (state.skipped || state.duplicates || state.rows.length !== state.upstream.forks ?
       'API pages exhausted; reported count or skipped/duplicate entries prevent a complete census.' :
       'API pages exhausted; loaded count matches the reported fork count (not a stable or private-network census).') : '';
@@ -214,7 +225,7 @@ function renderForks() {
 }
 // Each request has a finite deadline; aborting an explicit search never
 // commits its late response, and the last successful page remains usable.
-const requestSignal=controller=>AbortSignal.any([controller.signal,AbortSignal.timeout(15000)]);
+// Each API GET has its deadline in the client; the app supplies cancellation.
 function blockIdentity(){
   // Retain previously observed metadata as non-actionable evidence; never
   // substitute a new identity for a selected fork or an already bound result.
@@ -225,7 +236,7 @@ function blockIdentity(){
   setError(els['fork-error'],state.networkStatus);
 }
 async function loadForkPage(page,generation,controller) {
-  const signal=requestSignal(controller);
+  const signal=controller.signal;
   try {
     const result=await client.forks(state.upstream,page,signal);
     if(!isCurrent(state.generation,generation)||controller.signal.aborted)return {canceled:true};
@@ -239,7 +250,7 @@ async function loadForkPage(page,generation,controller) {
     state.duplicates+=merged.duplicates;state.skipped+=result.skipped;
     state.page=page;state.nextPage=result.nextPage;state.capped=result.capped;
     updateRate(result.rate);
-    return {remaining:result.rate?.remaining??null};
+    return {remaining:result.chainStopped?0:(result.rate?.remaining??null)};
   }catch(error){
     if(!isCurrent(state.generation,generation)||controller.signal.aborted)return {canceled:true};
     state.nextPage=page;
@@ -292,7 +303,7 @@ async function findOwnerFork(){
   let ref;
   const owner=els.filter.value.trim();
   const current=()=>isCurrent(state.generation,generation)&&!controller.signal.aborted;
-  const signal=requestSignal(controller);
+  const signal=controller.signal;
   try{
     if(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(owner))ref=parseRepository(owner+'/'+upstream.ref.repo);
     else {
@@ -375,13 +386,19 @@ async function explore(event) {
   text(els.search, 'Explore again →');
   text(els['search-status'], 'Checking repository identity…');
   try {
-    const result = await client.repository(ref, requestSignal(controller));
+    const result = await client.repository(ref, controller.signal);
     if (!isCurrent(state.generation, generation)) return;
     state.upstream = result.repo;
     updateRate(result.rate);
     renderRepo();
     text(els['search-status'], 'Public repository verified. Browse the loaded forks below.');
     state.nextPage = 1;
+    // Explore has one explicit action spanning metadata and first page.
+    // Even when reset is unknown, a successful zero response ends it.
+    if(result.chainStopped||result.rate?.remaining===0||rateDecision(result.rate,Date.now())==='wait'){
+      state.networkStatus='Public API rate limit reported. First page not loaded; wait or resume explicitly.';
+      renderForks();return;
+    }
     await fetchForkPage(1, generation, controller);
   } catch (error) {
     if (isCurrent(state.generation, generation)) {
@@ -394,6 +411,11 @@ async function explore(event) {
       text(els.search, 'Explore forks →');
     }
   }
+}
+function restoreCompareFocus(focusedCancel){
+  if(!focusedCancel)return;
+  const button=[...els['fork-list'].querySelectorAll('button')].find(x=>x.dataset.forkKey===String(state.selected?.id));
+  (button&&!button.disabled?button:els['compare-panel']).focus({preventScroll:true});
 }
 async function selectFork(row) {
   if (!state.upstream || state.scan || state.identityBlocked) return;
@@ -443,14 +465,15 @@ async function selectFork(row) {
   } catch (error) {
     if (isCurrent(state.generation, generation, state.compareGeneration, compareGeneration)) {
       if(error instanceof LineageConflictError){blockIdentity();renderForks();return;}
-      text(els['compare-status'], '');
-      handleError(error, els['compare-error']);
+      if(error?.name==='AbortError')text(els['compare-status'],'Comparison canceled. Compare explicitly to retry.');
+      else {text(els['compare-status'], '');handleError(error, els['compare-error']);}
     }
   } finally {
     if (isCurrent(state.generation, generation, state.compareGeneration, compareGeneration)) {
+      const focusedCancel=document.activeElement===els['compare-cancel'];
       state.compareLoading = false;
       els['compare-panel'].setAttribute('aria-busy', 'false');
-      renderForks();
+      renderForks();restoreCompareFocus(focusedCancel);
     }
   }
 }
@@ -523,7 +546,8 @@ function refsChanged() {
 async function loadComparisonPage() {
   const previous=state.comparison;
   if(!previous?.comparison.nextPage||state.compareLoading||state.scan||state.identityBlocked)return;
-  const generation=state.generation, compareGeneration=state.compareGeneration;
+  const generation=state.generation, compareGeneration=++state.compareGeneration;
+  const controller=new AbortController();state.compareController=controller;
   state.compareLoading=true;
   els['compare-more'].disabled=true;
   setError(els['compare-page-error']);
@@ -531,7 +555,7 @@ async function loadComparisonPage() {
   text(els['compare-page-status'],'Loading next pinned page…');
   renderForks();
   try{
-    const result=await client.nextComparison(previous,state.compareController.signal);
+    const result=await client.nextComparison(previous,controller.signal);
     if(!isCurrent(state.generation,generation,state.compareGeneration,compareGeneration))return;
     state.comparison=result;
     state.upstream=result.upstream;
@@ -546,20 +570,21 @@ async function loadComparisonPage() {
         state.comparison={...previous,pageBlocked:true,comparison:{...previous.comparison,nextPage:null}};
         els['compare-more'].hidden=true;
         text(els['compare-page-status'],'Previous verified pages retained; pagination blocked. Recompare to continue.');
-      }else text(els['compare-page-status'],'Previous verified pages retained; retry manually.');
+      }else text(els['compare-page-status'],error?.name==='AbortError'?'Page request canceled; previous verified pages retained. Retry explicitly.':'Previous verified pages retained; retry manually.');
     }
   }finally{
     if(isCurrent(state.generation,generation,state.compareGeneration,compareGeneration)){
+      const focusedCancel=document.activeElement===els['compare-cancel'];
       state.compareLoading=false;
       els['compare-more'].disabled=false;
       els['compare-panel'].setAttribute('aria-busy','false');
-      renderForks();
+      renderForks();restoreCompareFocus(focusedCancel);
     }
   }
 }
 function saveComparison(format){
   const result=state.comparison;
-  if(!result||state.identityBlocked)return;
+  if(!result||state.identityBlocked||state.compareLoading)return;
   const content=comparisonExport(result,format);
   const url=URL.createObjectURL(new Blob([content],{type:format==='json'?'application/json':'text/markdown'}));
   const link=document.createElement('a');
@@ -575,6 +600,11 @@ els['head-ref'].addEventListener('input',refsChanged);
 els['pin-defaults'].addEventListener('change',refsChanged);
 els['compare-again'].addEventListener('click',()=>{if(state.selected)selectFork(state.selected);});
 els['compare-more'].addEventListener('click',loadComparisonPage);
+els['compare-cancel'].addEventListener('click',()=>{
+  if(!state.compareLoading)return;
+  state.compareController?.abort();
+  text(state.comparison?els['compare-page-status']:els['compare-status'],'Canceling comparison…');
+});
 els['export-md'].addEventListener('click',()=>saveComparison('md'));
 els['export-json'].addEventListener('click',()=>saveComparison('json'));
 els['repo-form'].addEventListener('submit', explore);
