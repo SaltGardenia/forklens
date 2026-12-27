@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { open, lstat, realpath } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';
 import { parseRepository } from '../../src/core.mjs';
-import { createReviewPlan, reportFromBytes } from '../reviver/plan.mjs';
+import { createReviewPlan, reportFromBytes, serializeReviewPlan } from '../reviver/plan.mjs';
 
 const DIGEST=/^[0-9a-f]{64}$/;
 const SHA=/^[0-9a-f]{40}$/;
@@ -38,14 +38,11 @@ const AUTHORITY=Object.freeze({scope:'offline_review_only',readiness:'HOLD',
 const EVIDENCE=Object.freeze({identity:'caller_expected_match',provider:'not_reverified',lineage:'reported_only',
   ci:'not_assessed',security:'not_assessed',billing:'not_applicable',mergeability:'not_assessed'});
 
-// A deterministic plan using the exact expected identity field order
-// reproduces the standalone reviver CLI's canonical stdout plan.
+// The plan validator owns identity normalization and its stdout byte format.
 function derivePlan(report,expected,exportDigest){
-  const normalized={base:{repository:expected?.base?.repository,id:expected?.base?.id,sha:expected?.base?.sha},
-    head:{repository:expected?.head?.repository,id:expected?.head?.id,sha:expected?.head?.sha}};
   require(shape(expected,['base','head'])&&shape(expected.base,['repository','id','sha'])&&
     shape(expected.head,['repository','id','sha']),'Expected identity shape refused.');
-  return createReviewPlan(report,normalized,exportDigest);
+  return createReviewPlan(report,expected,exportDigest);
 }
 export function createAudit(report,expected,exportDigest){
   const plan=derivePlan(report,expected,exportDigest);
@@ -54,7 +51,7 @@ export function createAudit(report,expected,exportDigest){
     schema_version:1,artifact_type:'forklens.audit.v1',
     provenance:{
       source_contract:'forklens.pinned-comparison.v0.4',source:'caller_selected_public_export',
-      export_sha256:exportDigest,hold_plan_sha256:sha256(bytes(plan)),
+      export_sha256:exportDigest,hold_plan_sha256:sha256(serializeReviewPlan(plan)),
       observed_at:plan.observedAt,last_page_at:plan.lastPageAt
     },
     comparison:{

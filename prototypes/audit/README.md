@@ -91,3 +91,8 @@ No actual Agent Ops source, schema, setting or installation was changed.
     npm run verify
 
 See [the scoped receipt](../../verification/ROADMAP-06.md).
+
+P3 interoperability: the audit binds the reviver's shared exact plan stdout
+serializer, including canonical identity key order regardless of the caller's
+expected-identity object insertion order. Export byte identity is unchanged.
+See [P3 scoped evidence](../../verification/ROADMAP-P3-INTEROP.md).
