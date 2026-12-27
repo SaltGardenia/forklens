@@ -1,0 +1,480 @@
+{
+  "browser": "159.0.8154.113",
+  "pages": 500,
+  "retained": 50000,
+  "get_count": 501,
+  "deadline_seconds": 240,
+  "elapsed_seconds": 133.683,
+  "initial": {
+    "Nodes": 2710,
+    "ScriptDuration": 0.001807,
+    "TaskDuration": 0.088289,
+    "JSHeapUsedSize": 2871776,
+    "JSHeapTotalSize": 5578752
+  },
+  "full": {
+    "Nodes": 9806,
+    "ScriptDuration": 0.325049,
+    "TaskDuration": 127.90965,
+    "JSHeapUsedSize": 22966132,
+    "JSHeapTotalSize": 94691328
+  },
+  "batches": [
+    {
+      "page": 11,
+      "ms": 2289.04,
+      "Nodes": 21611,
+      "ScriptDuration": 0.007118,
+      "TaskDuration": 2.203148,
+      "JSHeapUsedSize": 4693612,
+      "JSHeapTotalSize": 8462336
+    },
+    {
+      "page": 21,
+      "ms": 2171.72,
+      "Nodes": 4768,
+      "ScriptDuration": 0.013623,
+      "TaskDuration": 4.275279,
+      "JSHeapUsedSize": 3841376,
+      "JSHeapTotalSize": 10821632
+    },
+    {
+      "page": 31,
+      "ms": 2253.11,
+      "Nodes": 4768,
+      "ScriptDuration": 0.021001,
+      "TaskDuration": 6.355631,
+      "JSHeapUsedSize": 4277916,
+      "JSHeapTotalSize": 12918784
+    },
+    {
+      "page": 41,
+      "ms": 2100.66,
+      "Nodes": 4768,
+      "ScriptDuration": 0.026602,
+      "TaskDuration": 8.305849,
+      "JSHeapUsedSize": 4669000,
+      "JSHeapTotalSize": 13967360
+    },
+    {
+      "page": 51,
+      "ms": 2299.01,
+      "Nodes": 4768,
+      "ScriptDuration": 0.032155,
+      "TaskDuration": 10.461202,
+      "JSHeapUsedSize": 5070872,
+      "JSHeapTotalSize": 22618112
+    },
+    {
+      "page": 61,
+      "ms": 2348.25,
+      "Nodes": 4768,
+      "ScriptDuration": 0.037554,
+      "TaskDuration": 12.694193,
+      "JSHeapUsedSize": 5468276,
+      "JSHeapTotalSize": 22880256
+    },
+    {
+      "page": 71,
+      "ms": 2408.0,
+      "Nodes": 4768,
+      "ScriptDuration": 0.043624,
+      "TaskDuration": 14.946833,
+      "JSHeapUsedSize": 5888360,
+      "JSHeapTotalSize": 23404544
+    },
+    {
+      "page": 81,
+      "ms": 2218.65,
+      "Nodes": 4768,
+      "ScriptDuration": 0.049253,
+      "TaskDuration": 17.004098,
+      "JSHeapUsedSize": 6311552,
+      "JSHeapTotalSize": 23666688
+    },
+    {
+      "page": 91,
+      "ms": 2188.84,
+      "Nodes": 30033,
+      "ScriptDuration": 0.055288,
+      "TaskDuration": 19.051318,
+      "JSHeapUsedSize": 19891556,
+      "JSHeapTotalSize": 38060032
+    },
+    {
+      "page": 101,
+      "ms": 2279.78,
+      "Nodes": 21821,
+      "ScriptDuration": 0.060808,
+      "TaskDuration": 21.304922,
+      "JSHeapUsedSize": 8962964,
+      "JSHeapTotalSize": 41463808
+    },
+    {
+      "page": 111,
+      "ms": 2476.78,
+      "Nodes": 34244,
+      "ScriptDuration": 0.07274,
+      "TaskDuration": 23.65429,
+      "JSHeapUsedSize": 13857104,
+      "JSHeapTotalSize": 42323968
+    },
+    {
+      "page": 121,
+      "ms": 2207.34,
+      "Nodes": 21611,
+      "ScriptDuration": 0.078744,
+      "TaskDuration": 25.712349,
+      "JSHeapUsedSize": 12192248,
+      "JSHeapTotalSize": 42250240
+    },
+    {
+      "page": 131,
+      "ms": 2247.82,
+      "Nodes": 34244,
+      "ScriptDuration": 0.085469,
+      "TaskDuration": 27.850014,
+      "JSHeapUsedSize": 19954336,
+      "JSHeapTotalSize": 44072960
+    },
+    {
+      "page": 141,
+      "ms": 2339.38,
+      "Nodes": 21605,
+      "ScriptDuration": 0.091668,
+      "TaskDuration": 30.17437,
+      "JSHeapUsedSize": 9127404,
+      "JSHeapTotalSize": 43327488
+    },
+    {
+      "page": 151,
+      "ms": 2475.62,
+      "Nodes": 25822,
+      "ScriptDuration": 0.097856,
+      "TaskDuration": 32.525348,
+      "JSHeapUsedSize": 9558856,
+      "JSHeapTotalSize": 43851776
+    },
+    {
+      "page": 161,
+      "ms": 2394.66,
+      "Nodes": 72044,
+      "ScriptDuration": 0.104134,
+      "TaskDuration": 34.789136,
+      "JSHeapUsedSize": 31359020,
+      "JSHeapTotalSize": 66605056
+    },
+    {
+      "page": 171,
+      "ms": 2405.72,
+      "Nodes": 25843,
+      "ScriptDuration": 0.109581,
+      "TaskDuration": 37.069151,
+      "JSHeapUsedSize": 13791848,
+      "JSHeapTotalSize": 78626816
+    },
+    {
+      "page": 181,
+      "ms": 2331.11,
+      "Nodes": 25822,
+      "ScriptDuration": 0.115386,
+      "TaskDuration": 39.307294,
+      "JSHeapUsedSize": 16273296,
+      "JSHeapTotalSize": 78888960
+    },
+    {
+      "page": 191,
+      "ms": 2339.51,
+      "Nodes": 25822,
+      "ScriptDuration": 0.12175,
+      "TaskDuration": 41.523774,
+      "JSHeapUsedSize": 16463896,
+      "JSHeapTotalSize": 80375808
+    },
+    {
+      "page": 201,
+      "ms": 2403.47,
+      "Nodes": 25822,
+      "ScriptDuration": 0.12792,
+      "TaskDuration": 43.807923,
+      "JSHeapUsedSize": 20843788,
+      "JSHeapTotalSize": 80601088
+    },
+    {
+      "page": 211,
+      "ms": 2466.35,
+      "Nodes": 21611,
+      "ScriptDuration": 0.134177,
+      "TaskDuration": 46.181048,
+      "JSHeapUsedSize": 12049760,
+      "JSHeapTotalSize": 79765504
+    },
+    {
+      "page": 221,
+      "ms": 2810.98,
+      "Nodes": 17400,
+      "ScriptDuration": 0.140214,
+      "TaskDuration": 48.694261,
+      "JSHeapUsedSize": 40781224,
+      "JSHeapTotalSize": 87007232
+    },
+    {
+      "page": 231,
+      "ms": 2445.98,
+      "Nodes": 13210,
+      "ScriptDuration": 0.14884,
+      "TaskDuration": 51.068879,
+      "JSHeapUsedSize": 27610288,
+      "JSHeapTotalSize": 84299776
+    },
+    {
+      "page": 241,
+      "ms": 2357.26,
+      "Nodes": 4768,
+      "ScriptDuration": 0.155467,
+      "TaskDuration": 53.336601,
+      "JSHeapUsedSize": 12816232,
+      "JSHeapTotalSize": 81100800
+    },
+    {
+      "page": 251,
+      "ms": 2763.18,
+      "Nodes": 4768,
+      "ScriptDuration": 0.161585,
+      "TaskDuration": 56.044573,
+      "JSHeapUsedSize": 13217372,
+      "JSHeapTotalSize": 81104896
+    },
+    {
+      "page": 261,
+      "ms": 2456.9,
+      "Nodes": 4768,
+      "ScriptDuration": 0.16733,
+      "TaskDuration": 58.44859,
+      "JSHeapUsedSize": 13612284,
+      "JSHeapTotalSize": 81113088
+    },
+    {
+      "page": 271,
+      "ms": 2670.72,
+      "Nodes": 4768,
+      "ScriptDuration": 0.17353,
+      "TaskDuration": 60.857166,
+      "JSHeapUsedSize": 14011112,
+      "JSHeapTotalSize": 82165760
+    },
+    {
+      "page": 281,
+      "ms": 2778.27,
+      "Nodes": 10901,
+      "ScriptDuration": 0.180116,
+      "TaskDuration": 63.619326,
+      "JSHeapUsedSize": 14355528,
+      "JSHeapTotalSize": 82698240
+    },
+    {
+      "page": 291,
+      "ms": 2480.91,
+      "Nodes": 4768,
+      "ScriptDuration": 0.185878,
+      "TaskDuration": 66.047676,
+      "JSHeapUsedSize": 14826084,
+      "JSHeapTotalSize": 82702336
+    },
+    {
+      "page": 301,
+      "ms": 2471.69,
+      "Nodes": 4768,
+      "ScriptDuration": 0.191949,
+      "TaskDuration": 68.470204,
+      "JSHeapUsedSize": 15228064,
+      "JSHeapTotalSize": 82968576
+    },
+    {
+      "page": 311,
+      "ms": 3013.67,
+      "Nodes": 4768,
+      "ScriptDuration": 0.200432,
+      "TaskDuration": 71.26997,
+      "JSHeapUsedSize": 15626316,
+      "JSHeapTotalSize": 83501056
+    },
+    {
+      "page": 321,
+      "ms": 3257.38,
+      "Nodes": 10901,
+      "ScriptDuration": 0.214366,
+      "TaskDuration": 74.515047,
+      "JSHeapUsedSize": 15959688,
+      "JSHeapTotalSize": 84029440
+    },
+    {
+      "page": 331,
+      "ms": 3059.47,
+      "Nodes": 4768,
+      "ScriptDuration": 0.219992,
+      "TaskDuration": 77.381232,
+      "JSHeapUsedSize": 16427576,
+      "JSHeapTotalSize": 84299776
+    },
+    {
+      "page": 341,
+      "ms": 2934.9,
+      "Nodes": 4768,
+      "ScriptDuration": 0.225403,
+      "TaskDuration": 80.05954,
+      "JSHeapUsedSize": 16894180,
+      "JSHeapTotalSize": 85417984
+    },
+    {
+      "page": 351,
+      "ms": 2808.24,
+      "Nodes": 28811,
+      "ScriptDuration": 0.23099,
+      "TaskDuration": 82.853968,
+      "JSHeapUsedSize": 17156896,
+      "JSHeapTotalSize": 85950464
+    },
+    {
+      "page": 361,
+      "ms": 2714.73,
+      "Nodes": 10901,
+      "ScriptDuration": 0.237282,
+      "TaskDuration": 85.554411,
+      "JSHeapUsedSize": 17631484,
+      "JSHeapTotalSize": 85430272
+    },
+    {
+      "page": 371,
+      "ms": 2625.45,
+      "Nodes": 4768,
+      "ScriptDuration": 0.242787,
+      "TaskDuration": 88.158884,
+      "JSHeapUsedSize": 18105944,
+      "JSHeapTotalSize": 85962752
+    },
+    {
+      "page": 381,
+      "ms": 2695.6,
+      "Nodes": 4768,
+      "ScriptDuration": 0.249197,
+      "TaskDuration": 90.824619,
+      "JSHeapUsedSize": 18503608,
+      "JSHeapTotalSize": 86753280
+    },
+    {
+      "page": 391,
+      "ms": 2645.18,
+      "Nodes": 4768,
+      "ScriptDuration": 0.255451,
+      "TaskDuration": 93.448234,
+      "JSHeapUsedSize": 18888472,
+      "JSHeapTotalSize": 87023616
+    },
+    {
+      "page": 401,
+      "ms": 2715.78,
+      "Nodes": 10901,
+      "ScriptDuration": 0.260829,
+      "TaskDuration": 96.153512,
+      "JSHeapUsedSize": 19286800,
+      "JSHeapTotalSize": 87027712
+    },
+    {
+      "page": 411,
+      "ms": 3000.93,
+      "Nodes": 10901,
+      "ScriptDuration": 0.26736,
+      "TaskDuration": 99.146909,
+      "JSHeapUsedSize": 19627916,
+      "JSHeapTotalSize": 90181632
+    },
+    {
+      "page": 421,
+      "ms": 2913.51,
+      "Nodes": 10901,
+      "ScriptDuration": 0.273065,
+      "TaskDuration": 102.05119,
+      "JSHeapUsedSize": 20033432,
+      "JSHeapTotalSize": 91758592
+    },
+    {
+      "page": 431,
+      "ms": 2842.47,
+      "Nodes": 4768,
+      "ScriptDuration": 0.278549,
+      "TaskDuration": 104.879646,
+      "JSHeapUsedSize": 20499276,
+      "JSHeapTotalSize": 92028928
+    },
+    {
+      "page": 441,
+      "ms": 3040.95,
+      "Nodes": 4768,
+      "ScriptDuration": 0.285,
+      "TaskDuration": 107.675591,
+      "JSHeapUsedSize": 20901484,
+      "JSHeapTotalSize": 91246592
+    },
+    {
+      "page": 451,
+      "ms": 2776.93,
+      "Nodes": 10901,
+      "ScriptDuration": 0.290809,
+      "TaskDuration": 110.450139,
+      "JSHeapUsedSize": 21238500,
+      "JSHeapTotalSize": 91774976
+    },
+    {
+      "page": 461,
+      "ms": 3244.31,
+      "Nodes": 10901,
+      "ScriptDuration": 0.297267,
+      "TaskDuration": 113.677983,
+      "JSHeapUsedSize": 21603428,
+      "JSHeapTotalSize": 92307456
+    },
+    {
+      "page": 471,
+      "ms": 3338.67,
+      "Nodes": 10901,
+      "ScriptDuration": 0.302977,
+      "TaskDuration": 117.013869,
+      "JSHeapUsedSize": 22000456,
+      "JSHeapTotalSize": 92573696
+    },
+    {
+      "page": 481,
+      "ms": 3946.77,
+      "Nodes": 4768,
+      "ScriptDuration": 0.309387,
+      "TaskDuration": 120.79103,
+      "JSHeapUsedSize": 22474440,
+      "JSHeapTotalSize": 92844032
+    },
+    {
+      "page": 491,
+      "ms": 3732.67,
+      "Nodes": 10901,
+      "ScriptDuration": 0.316758,
+      "TaskDuration": 124.520705,
+      "JSHeapUsedSize": 22805668,
+      "JSHeapTotalSize": 94420992
+    },
+    {
+      "page": 500,
+      "ms": 3383.11,
+      "Nodes": 51088,
+      "ScriptDuration": 0.325049,
+      "TaskDuration": 127.904419,
+      "JSHeapUsedSize": 22966132,
+      "JSHeapTotalSize": 94691328
+    }
+  ],
+  "late_filter_ms": 37.54,
+  "clear_filter_ms": 337.05,
+  "local_next_ms": 197.58,
+  "rendered": 200,
+  "unexpected": 0,
+  "page_errors": 0
+}

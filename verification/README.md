@@ -173,3 +173,7 @@ For the standalone 0.6 local audit artifact, see [the scoped receipt](ROADMAP-06
 ## Network metadata search
 
 See [NETWORK-SEARCH.md](NETWORK-SEARCH.md) for the finite paging/decision oracle and actual native synthetic search verification.
+
+## P1 projection and exact locator
+
+See [ROADMAP-P1.md](ROADMAP-P1.md) for paired and 50k synthetic stress receipts, independent relation/cache controls and scoped locator verification.

@@ -220,3 +220,5 @@ await import('./promising-check.mjs');
 await import('./precise-check.mjs');
 
 await import('./network-check.mjs');
+
+await import('./scale-locator-check.mjs');

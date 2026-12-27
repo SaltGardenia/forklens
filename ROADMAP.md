@@ -49,6 +49,13 @@ stress and new live functional API acceptance remain NOT RUN.
 
 ### P1 - Large-network usability and coverage
 
+Implemented candidate scope: cached ranking/projection, exact repository
+locator with separate direct-versus-root identity, and bounded synthetic
+50,000-row stress acceptance. See [P1 verification](verification/ROADMAP-P1.md).
+Publication and real provider acceptance remain separate gates. General
+provider search/renamed discovery without an exact locator, repeated
+cross-device performance characterization and quota UX remain follow-ups.
+
 - Measure memory, latency and responsiveness with deterministic large synthetic
   fork fixtures, including near the 50,000-entry ceiling. Improve incremental
   metadata indexing and bounded result presentation where measurement warrants

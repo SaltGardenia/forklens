@@ -240,6 +240,16 @@ function parseCanonical(value) {
   } catch { throw new DataError('Invalid repository identity returned by GitHub.'); }
 }
 
+function sourceIdentity(value){
+  if(value===undefined||value===null)return null;
+  if(!isObject(value))throw new DataError('Invalid source repository identity.');
+  const ref=parseCanonical(value.full_name);
+  if((value.id!==undefined&&(!Number.isSafeInteger(value.id)||value.id<1))||
+    (value.name!==undefined&&(typeof value.name!=='string'||value.name.toLowerCase()!==ref.repo.toLowerCase()))||
+    (value.owner!==undefined&&(!isObject(value.owner)||typeof value.owner.login!=='string'||value.owner.login.toLowerCase()!==ref.owner.toLowerCase())))
+    throw new DataError('Invalid source repository identity.');
+  return Object.freeze({ref,id:value.id??null});
+}
 export function normalizeRepository(data, expectedRef) {
   if (!isObject(data) || data.private !== false || (data.visibility !== undefined && data.visibility !== 'public')) {
     throw new DataError('GitHub did not return a public repository.');
@@ -273,7 +283,7 @@ export function normalizeRepository(data, expectedRef) {
     parent = Object.freeze({ ref: parentRef, id: parentId ?? null });
   }
   return Object.freeze({
-    ref, id: data.id, isFork: data.fork, parent,
+    ref, id: data.id, isFork: data.fork, parent, source:sourceIdentity(data.source),
     defaultBranch: data.default_branch,
     description: safeText(data.description, 300),
     language: safeText(data.language, 60),
@@ -287,6 +297,28 @@ export function directFork(upstream, fork) {
   return fork.isFork && fork.parent !== null && fork.parent.id === upstream.id &&
     sameRepository(upstream.ref, fork.parent.ref) &&
     !sameRepository(upstream.ref, fork.ref) && upstream.id !== fork.id;
+}
+
+// The parent establishes direct lineage; the source merely identifies a
+// common root. A same-root candidate never receives comparison authority.
+export function classifyForkLocator(upstream,candidate){
+  const complete=x=>x!==null&&x!==undefined&&Number.isSafeInteger(x.id)&&x.id>0;
+  const halfConflict=(a,b)=>complete(a)&&complete(b)&&((a.id===b.id)!==sameRepository(a.ref,b.ref));
+  if(!candidate.isFork)return 'not_fork';
+  if(sameForkIdentity(upstream,candidate)||halfConflict(upstream,candidate))return 'identity_conflict';
+  const parent=candidate.parent,source=candidate.source,root=upstream.isFork?upstream.source:upstream;
+  if(upstream.isFork&&complete(root)&&(sameForkIdentity(upstream,root)||halfConflict(upstream,root)))return 'identity_conflict';
+  if(!complete(parent))return 'unknown_parent';
+  if(sameForkIdentity(parent,candidate)||halfConflict(parent,candidate)||halfConflict(upstream,parent))return 'identity_conflict';
+  if(complete(source)&&(sameForkIdentity(source,candidate)||halfConflict(source,candidate)||halfConflict(root,source)))
+    return 'identity_conflict';
+  if(directFork(upstream,candidate)){
+    if(complete(root)&&source!==null&&source!==undefined&&(!complete(source)||!sameForkIdentity(root,source)))return 'source_conflict';
+    return 'direct';
+  }
+  if(!complete(root)||!complete(source))return 'unknown_source';
+  if(!sameForkIdentity(root,source))return 'different_root';
+  return upstream.isFork?'same_root':'nested';
 }
 
 export function normalizeForkPage(data, upstream) {
@@ -346,11 +378,12 @@ export function pagination(page, rawCount, hasLinkNext) {
     capped: possibleNext && page === MAX_PAGES };
 }
 
+const nameCollator=new Intl.Collator('en',{sensitivity:'base'});
 export function filterForks(rows, query, sort, activeOnly) {
   const needle = String(query).trim().toLowerCase();
   const visible = rows.filter(fork => (!activeOnly || !fork.archived) &&
     [fork.ref.fullName, fork.description, fork.language, fork.defaultBranch].some(value => value.toLowerCase().includes(needle)));
-  const byName = (a, b) => a.ref.fullName.localeCompare(b.ref.fullName, 'en', { sensitivity: 'base' });
+  const byName = (a, b) => nameCollator.compare(a.ref.fullName,b.ref.fullName);
   const byDate = key => (a, b) => {
     const left = timestamp(a[key]), right = timestamp(b[key]);
     if (left === null || right === null) return left === right ? byName(a,b) : left === null ? 1 : -1;
@@ -416,14 +449,34 @@ export function promisingForks(rows, query, sort, hideArchived, hideStale, now, 
   });
   if (sort !== 'promising') return visible;
   const ranks = { recent:0, stale:1, unknown:2, archived:3 };
+  // Compute calendar classifications once per row, not inside the sort.
+  const rankByRow=new Map(visible.map(row=>[row,ranks[activitySignal(row,now)]]));
   return visible.sort((a,b) =>
-    ranks[activitySignal(a,now)] - ranks[activitySignal(b,now)] ||
-    b.stars - a.stars || a.ref.fullName.localeCompare(b.ref.fullName,'en',{sensitivity:'base'}));
+    rankByRow.get(a) - rankByRow.get(b) ||
+    b.stars - a.stars || nameCollator.compare(a.ref.fullName,b.ref.fullName));
 }
 
 export function observationSummary(rows, observations) {
-  const observed = rows.map(row => observedComparison(row, observations)).filter(value => value !== null);
-  return { compared: observed.length, subjects: observed.reduce((count,value)=>count+value.subjects.length,0) };
+  let compared=0,subjects=0;
+  for(const row of rows){
+    const value=observedComparison(row,observations);
+    if(value){compared++;subjects+=value.subjects.length;}
+  }
+  return {compared,subjects};
+}
+// Single-entry projection memo. The app replaces row/observation references
+// on every mutation; local paging/progress/focus need not sort all retained rows.
+export function createForkProjection(){
+  let previous=null,result=null;
+  return (...args)=>{
+    if(previous&&args.length===previous.length&&args.every((value,i)=>value===previous[i]))return result;
+    const [rows,targeted,query,sort,hideArchived,hideStale,now,observations,commitQuery]=args;
+    const available=targeted.length?mergeForks(rows,targeted).rows:rows;
+    result={available,rows:promisingForks(available,query,sort,hideArchived,hideStale,now,observations,commitQuery),
+      summary:observationSummary(available,observations)};
+    previous=args;
+    return result;
+  };
 }
 
 export function normalizeComparison(data) {

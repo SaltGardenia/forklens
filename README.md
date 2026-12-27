@@ -54,12 +54,15 @@ remain unverified. See [the 0.2 receipt](verification/ROADMAP-02.md).
   rate budgets stop the batch, and errors/timeouts retain existing results.
   API exhaustion, reported counts, skipped/duplicate rows and cap/partial
   coverage are displayed without claiming a stable, private or nested census.
-- Find owner fork checks one exact username plus the upstream repository name,
-  verifying public direct parent identity before showing a separately discovered
-  result. Renamed forks may not be found; the lookup does not expand paged
-  coverage. Neither action runs on keystrokes. Search and sorting cover all
-  retained metadata, with a local result pager showing at most 200 rows at once;
-  owner lookup retains at most 100 separate verified results.
+- Find owner or exact repository accepts a username (same-name shortcut), an
+  exact owner/repository, or a GitHub URL, using one user-initiated public GET.
+  A renamed candidate is comparable only with matching direct parent ID/name.
+  A matching reported source root without matching direct parent merely gives
+  a nested or same-root candidate link, not descendant proof or compare authority.
+  Missing/contradictory lineage refuses or requires a fresh exploration. Lookup
+  does not expand paged coverage; no requests on keystrokes. Search and sorting
+  cover all retained metadata, with 200 rendered rows at once and up to 100
+  separately retained direct lookup results.
 - Choose a fork to compare. ForkLens refetches both repositories, verifies
   their numeric IDs, the parent repository's matching numeric ID and canonical
   name, and uses the actual
