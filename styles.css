@@ -69,6 +69,8 @@ h2 { font-size:25px; letter-spacing:-.04em; margin:3px 0 0; line-height:1.2; }h2
 .filters { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(125px,1fr); gap:10px; }.field { min-width:0; }.field label { display:block; margin-bottom:5px; }.field input,.field select { padding:9px 11px; min-height:42px; font-size:14px; }
 .checkbox { margin:12px 0 0; display:flex; align-items:center; gap:8px; font-weight:500; }.checkbox input { width:18px; height:18px; accent-color:var(--accent); }
 #fork-status { margin:12px 0 0; }
+.network-actions {display:flex;flex-wrap:wrap;gap:.5rem;margin-block:.7rem;}
+.network-actions button {flex:1 1 auto;}
 .activity-filters { display:flex; flex-wrap:wrap; gap:0 18px; }
 #ranking-status,#observed-status { margin:8px 0; }
 .commit-filter { margin-top:12px; }

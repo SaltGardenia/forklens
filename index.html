@@ -46,7 +46,7 @@
       <p id="search-error" class="error-box" role="alert" hidden></p>
       <ol class="quick-guide" aria-label="How ForkLens works">
         <li><strong>Explore</strong><span>Choose a public upstream and load its first page.</span></li>
-        <li><strong>Discover</strong><span>Filter loaded forks or request another page.</span></li>
+        <li><strong>Discover</strong><span>Search additional public fork pages or find an exact owner.</span></li>
         <li><strong>Compare</strong><span>Select a fork to verify default or explicitly chosen refs.</span></li>
       </ol>
     </section>
@@ -71,7 +71,7 @@
             <span id="loaded-count" class="count-badge">0 loaded</span>
           </div>
           <div class="filters">
-            <div class="field"><label for="filter">Filter loaded forks</label><input id="filter" type="search" placeholder="Owner, language, description…"></div>
+            <div class="field"><label for="filter">Search fork metadata</label><input id="filter" type="search" placeholder="Owner, language, description…"></div>
             <div class="field"><label for="sort">Sort by</label><select id="sort"><option value="promising">Promising signals</option><option value="stars">Most stars</option><option value="pushed">Latest push</option><option value="updated">Recently updated</option><option value="forks">Most forks</option><option value="name">Name</option></select></div>
           </div>
           <div class="activity-filters">
@@ -79,11 +79,24 @@
             <label class="checkbox"><input type="checkbox" id="hide-stale"> Hide known stale pushes</label>
           </div>
           <p id="ranking-status" class="muted compact"></p>
+          <div class="network-actions">
+            <button id="network-search" type="button" class="secondary">Search more of network</button>
+            <button id="network-stop" type="button" class="secondary" hidden>Stop search</button>
+            <button id="owner-lookup" type="button" class="secondary">Find owner fork</button>
+          </div>
+          <p id="network-status" class="muted compact" role="status" aria-live="polite"></p>
+          <p id="owner-status" class="muted compact" role="status" aria-live="polite"></p>
+          <p class="muted compact">Search loads up to 10 more public fork-list pages per click (500 total). Find owner fork checks an exact username and the upstream's repository name, not renamed forks. Commit subjects remain manually observed only.</p>
           <div class="field commit-filter"><label for="commit-filter">Search observed commit subjects</label><input id="commit-filter" type="search" placeholder="Only previews you compared…" aria-describedby="observed-status"></div>
           <p id="observed-status" class="muted compact" aria-live="polite"></p>
           <p id="fork-status" class="muted compact" aria-live="polite"></p>
           <p id="fork-error" class="error-box" role="alert" hidden></p>
-          <ul id="fork-list" class="fork-list" aria-label="Loaded forks" aria-busy="false"></ul>
+          <ul id="fork-list" class="fork-list" aria-label="Listed forks" aria-busy="false"></ul>
+          <div class="pagination">
+            <button id="result-prev" class="secondary" type="button" hidden>Previous results</button>
+            <button id="result-next" class="secondary" type="button" hidden>Next results</button>
+            <span id="result-status" class="muted compact" aria-live="polite"></span>
+          </div>
           <div id="fork-empty" class="empty-card" hidden>No forks match these filters.</div>
           <div class="pagination">
             <button id="load-more" class="secondary" type="button" hidden>Load next page</button>

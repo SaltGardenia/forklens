@@ -53,9 +53,9 @@ function parserFailures(subject) {
 // Independent table (rows raw lengths 0/1/99/100, columns absent/present Link).
 const table=[[false,true],[false,true],[false,true],[true,true]];
 const pageWorlds=[];
-for (const p of [1,2,3,4,5]) for (const [i,n] of [0,1,99,100].entries()) for (const link of [false,true]) {
+for (const p of [1,2,3,4,500]) for (const [i,n] of [0,1,99,100].entries()) for (const link of [false,true]) {
   const more=table[i][Number(link)];
-  pageWorlds.push({p,n,link,expected:{nextPage:more&&p!==5?p+1:null,capped:more&&p===5}});
+  pageWorlds.push({p,n,link,expected:{nextPage:more&&p!==500?p+1:null,capped:more&&p===500}});
 }
 function paginationFailures(subject) {
   let differences=0;
@@ -218,3 +218,5 @@ await import('./pages-recheck.mjs');
 await import('./promising-check.mjs');
 
 await import('./precise-check.mjs');
+
+await import('./network-check.mjs');

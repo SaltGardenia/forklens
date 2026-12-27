@@ -169,3 +169,7 @@ For the 0.4 precise ref/pagination/file/export extension, see [the scoped receip
 For the standalone 0.5 local reviver prototype, see [the scoped receipt](ROADMAP-05.md).
 
 For the standalone 0.6 local audit artifact, see [the scoped receipt](ROADMAP-06.md).
+
+## Network metadata search
+
+See [NETWORK-SEARCH.md](NETWORK-SEARCH.md) for the finite paging/decision oracle and actual native synthetic search verification.

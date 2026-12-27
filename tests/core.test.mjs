@@ -32,7 +32,7 @@ test('default ref validity and encoded cross-fork links', () => {
   assert.equal(repositoryUrl(upstream.ref),'https://github.com/acme/widgets');
   assert.equal(apiRepositoryUrl(upstream.ref),'https://api.github.com/repos/acme/widgets');
   assert.equal(apiForksUrl(upstream.ref,5),'https://api.github.com/repos/acme/widgets/forks?sort=stargazers&per_page=100&page=5');
-  assert.throws(() => apiForksUrl(upstream.ref,6),InputError);
+  assert.throws(() => apiForksUrl(upstream.ref,501),InputError);
   const expected = '/compare/acme%3Arelease%2F2026...forker%3Atopic%2Fv2';
   assert.equal(compareApiUrl(upstream,target),'https://api.github.com/repos/acme/widgets'+expected+'?per_page=20&page=1');
   assert.equal(compareWebUrl(upstream,target),'https://github.com/acme/widgets'+expected);
@@ -90,9 +90,9 @@ test('fork page normalization, duplicate identity and bounded pagination', () =>
   assert.equal(merged.rows.length,3);
   assert.deepEqual(pagination(1,100,false),{nextPage:2,capped:false});
   assert.deepEqual(pagination(1,9,true),{nextPage:2,capped:false});
-  assert.deepEqual(pagination(5,100,true),{nextPage:null,capped:true});
-  assert.deepEqual(pagination(5,0,false),{nextPage:null,capped:false});
-  assert.throws(() => pagination(6,1,true),DataError);
+  assert.deepEqual(pagination(500,100,true),{nextPage:null,capped:true});
+  assert.deepEqual(pagination(500,0,false),{nextPage:null,capped:false});
+  assert.throws(() => pagination(501,1,true),DataError);
 });
 test('loaded-only sort and filters do not mutate original list', () => {
   const rows=[
