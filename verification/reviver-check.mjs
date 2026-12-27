@@ -91,6 +91,50 @@ function endpointWorlds(subject){
 }
 assert.deepEqual(endpointWorlds(createReviewPlan),{count:27,admitted:3,mismatches:0});
 
+// Independent literal boundary table: the first response may be short,
+// but subsequent responses are full unless they finish the reported total.
+const pageCases=[
+  [1,3,25,true],[1,20,25,true],[1,3,3,true],
+  [2,21,25,false],[2,39,45,false],[2,40,45,true],[2,25,25,true],
+  [2,24,25,false],[2,20,45,false],[2,41,45,false],
+  [3,41,65,false],[3,60,65,true],[3,45,45,true],
+  [5,99,120,false],[5,100,120,true],[5,95,95,true],[5,94,95,false]
+];
+function pageWorlds(subject){
+  let admitted=0,mismatches=0;
+  for(const [pages,loaded,total,wanted] of pageCases){
+    const r=structuredClone(report),complete=loaded===total;
+    r.ahead=total;r.totalCommits=total;
+    r.commitPreview.pages=pages;r.commitPreview.loaded=loaded;r.commitPreview.completeWithinReportedTotal=complete;
+    r.commitPreview.commits=Array.from({length:loaded},(_,i)=>({
+      sha:complete&&i===loaded-1?headSha:(i+1).toString(16).padStart(40,'0'),subject:null,author:'',date:null
+    }));
+    const got=accepted(subject,r,expected,digest(bytes(r)));
+    admitted+=Number(got);mismatches+=Number(got!==wanted);
+  }
+  return {admitted,mismatches};
+}
+assert.deepEqual(pageWorlds(createReviewPlan),{admitted:9,mismatches:0});
+// Exercise actual corrected exporter with legitimate final, incomplete and
+// capped multi-page histories and a genuinely short first response.
+for(const [total,pageLengths] of [[25,[3]],[25,[20,5]],[45,[20,20]],[120,[20,20,20,20,20]]]){
+  let previous=null,loaded=0;
+  for(const size of pageLengths){
+    const page=(previous?.page??0)+1;
+    const commits=Array.from({length:size},(_,i)=>({
+      sha:loaded+i+1===total?headSha:(loaded+i+1).toString(16).padStart(40,'0'),commit:{message:'fixture'}
+    }));
+    previous=pinnedPage({status:'ahead',ahead_by:total,behind_by:0,total_commits:total,
+      base_commit:{sha:baseSha},commits},refs,page,previous);
+    loaded+=size;
+  }
+  const exportText=comparisonExport({upstream,fork:selected,refs,comparison:previous,observedAt:0,files:null},'json');
+  const b=Buffer.from(exportText,'utf8'),h=digest(b);
+  const actual=createReviewPlan(reportFromBytes(b,h),expected,h);
+  assert.equal(actual.reported.loadedCommits,loaded);
+  assert.equal(actual.reported.partialCommitPreview,loaded!==total);
+}
+
 const changes=[
   r=>r.base.sha=null,r=>r.head.id=1,r=>r.head.repository='acme/widgets',
   r=>{r.ahead=0;r.totalCommits=0;r.status='identical';},r=>r.status='diverged',
@@ -185,7 +229,13 @@ for(const [before,after] of [
   const subject=await import('data:text/javascript;base64,'+Buffer.from(changed).toString('base64'));
   assert.ok(endpointWorlds(subject.createReviewPlan).mismatches>0,'surviving endpoint mutant '+before);
 }
-console.log('PASS 256 plan worlds (1 admitted HOLD), 16 additional semantic refusals, corrected actual exporter exact-byte compatibility, partial positive, 27 endpoint-position worlds (3 admitted HOLD), 6 malformed/digest controls, read-only CLI and 10/10 source mutants.');
+const pageGuard='(c.pages===1||c.loaded===Math.min(report.totalCommits,c.pages*20))';
+assert.equal(planSource.split(pageGuard).length,2);
+const pageMutant=await import('data:text/javascript;base64,'+Buffer.from(
+  planSource.replace(pageGuard,'true').replace("'../../src/core.mjs'",JSON.stringify(importPath))
+).toString('base64'));
+assert.ok(pageWorlds(pageMutant.createReviewPlan).mismatches>0,'surviving later-page size mutant');
+console.log('PASS 256 plan worlds (1 admitted HOLD), 16 additional semantic refusals, corrected actual exporter exact-byte compatibility, partial positive, 27 endpoint-position worlds (3 admitted HOLD), 17 page-size worlds (9 admitted HOLD), four actual paginated exporter roundtrips, 6 malformed/digest controls, read-only CLI and 11/11 source mutants.');
 
 if(process.argv.includes('--plan-only')){
   console.log('NOT RUN synthetic Git conflict model (--plan-only explicitly selected).');

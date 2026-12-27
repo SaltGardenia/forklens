@@ -23,7 +23,8 @@ data, credentials, network or remote operation.
   Pinned distinct identities, timestamp order, ahead/behind/status,
   complete/partial page invariants, unique commits, BASE excluded and HEAD
   only final of a complete nonempty ahead list, file preview bounds and no
-  blocked pagination must agree.
+  blocked pagination must agree. Only the first observed page may be short;
+  later pages must fill the page size or end at the exact reported total.
   Unknown, mismatch, or no additional commits refuse. Known partial export is
   allowed as a HOLD-only plan with explicitly incomplete observed data, never
   independent provenance or actual integration authority. User-selected file
@@ -39,6 +40,12 @@ data, credentials, network or remote operation.
   bytes unchanged. Corrected-parent independent endpoint model adds 27 worlds
   (3 admitted HOLD, 24 refused) spanning complete, incomplete and capped
   previews; two added actual guard mutants, 10/10 plan mutants total.
+  Independent review of published 27578367e62ed1042d276d9959d0705e1f57cc12
+  identified that short subsequent pages could still form HOLD plans. This
+  correction adds 17 literal page-size worlds (9 HOLD, 8 refused), four actual
+  exporter roundtrips (first-short, complete final, incomplete full later,
+  cap), and one actual guard mutant (11/11 plan mutants total). The previous
+  synthetic Git fixture and app/Pages bytes are unchanged.
   The positive exporter witness uses actual corrected pinnedPage, ref
   resolution and comparisonExport. Plan omits raw
   subjects and filenames, never executable commands.
@@ -82,5 +89,12 @@ arbitrary merge driver, dependency/code safety or integration verified.
 A successful synthetic classification is not proof of real mergeability.
 Existing normal app/Pages verifiers still unchanged; the standalone
 prototype has its own rerunnable checker (not wired into ordinary CI).
+
+Post-review correction replay: Windows Node26.13 and WSL Node22.24 plan-only
+checks passed all 17 page-size worlds, four actual exporter histories and
+11/11 plan mutants (exit0), and WSL linked-file refusal remained PASS.
+Windows npm test 19/19 and npm run verify exit0 (Linux-only Bash lane not
+rerun). The synthetic Git model source is byte-identical and its prior 64
+native worlds/cleanup receipt is reused, not rerun for this narrow change.
 
 No push, PR, deploy or user worktree mutation authorized by this evidence.

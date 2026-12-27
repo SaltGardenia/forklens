@@ -78,6 +78,8 @@ export function createReviewPlan(report,expected,digest){
   require(shape(c,['loaded','limit','completeWithinReportedTotal','pinned','pages','paginationBlocked','commits'])&&
     c.pinned===true&&c.paginationBlocked===false&&c.limit===100&&positive(c.pages)&&c.pages<=5&&positive(c.loaded)&&
     c.loaded<=Math.min(report.totalCommits,c.pages*20)&&c.loaded>(c.pages-1)*20&&
+    // Only the first page may be short; a short first page has no nextPage.
+    (c.pages===1||c.loaded===Math.min(report.totalCommits,c.pages*20))&&
     c.completeWithinReportedTotal===(c.loaded===report.totalCommits)&&Array.isArray(c.commits)&&c.commits.length===c.loaded&&
     c.commits.every(validCommit)&&new Set(c.commits.map(x=>x.sha)).size===c.loaded&&
     !c.commits.some(x=>x.sha===report.base.sha)&&
