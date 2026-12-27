@@ -1,124 +1,132 @@
 # ForkLens roadmap
 
-This is the proposed direction for [altsun/forklens](https://github.com/altsun/forklens).
-Versions describe milestone scope, not committed release dates. Each new
-capability needs its own review, verification, and applicable owner approval.
+This roadmap tracks the direction of [altsun/forklens](https://github.com/altsun/forklens).
+Milestone numbers indicate scope, not package releases or committed dates.
+The current package version remains 0.1.0. New capabilities require their own
+review, verification and applicable owner approval.
 
-## 0.1 — Read-only explorer (implemented)
+## Shipped and verified
 
-The initial MIT-licensed, dependency-free local MVP is version 0.1.0.
-It lists public GitHub forks, filters and sorts loaded results, verifies direct
-fork identity, and compares the actual default refs with bounded commit previews.
+The [public GitHub Pages app](https://altsun.github.io/forklens/) is published
+from exact main commit
+[e82591b](https://github.com/altsun/forklens/commit/e82591b7842cd61a7a5e9214d20c376fb191d8b2).
+[Pages run 52133248806](https://github.com/altsun/forklens/actions/runs/52133248806)
+completed build and deployment; all five served HTTPS assets matched the
+reviewed source bytes and expected MIME types. The latest search behavior has
+native synthetic acceptance, not a new live functional API smoke.
 
-Acceptance: synthetic unit, bounded verification, and native browser checks
-cover parsing, pagination, comparison consistency, stale requests, and safe
-rendering. See [the evidence](verification/README.md). Live GitHub API behavior
-and hosted availability have not been established by those checks.
+| Milestone | Status | Delivered scope and evidence |
+| --- | --- | --- |
+| 0.1 | Shipped | Public read-only explorer; numeric direct-fork identity, default-ref comparison and bounded previews. [Verification](verification/README.md). |
+| 0.2 | Shipped | Public Pages launch, guided example, share URL, keyboard/mobile/light-dark behavior; prefill never initiates API requests. [Receipt](verification/ROADMAP-02.md). |
+| 0.3 | Shipped | Transparent recent/stale/unknown/archive signals, ranking and local observed commit-subject search with honest limits. [Receipt](verification/ROADMAP-03.md). |
+| 0.4 | Shipped | Explicit branch/SHA selection, immutable comparison, bounded commit and file previews, local Markdown/JSON export. [Receipt](verification/ROADMAP-04.md). |
+| 0.5 | Offline prototype only | HOLD review plan and fixed synthetic Git conflict demonstration. No real repository checkout, fetch or integration. [Prototype](prototypes/reviver/README.md) and [receipt](verification/ROADMAP-05.md). |
+| 0.6 | Offline prototype only | Standalone audit-v1 converter and validator with source/plan binding; no installed Agent Ops adapter, plugin, telemetry or remote authority. [Prototype](prototypes/audit/README.md) and [receipt](verification/ROADMAP-06.md). |
 
-## 0.2 — Public launch
+### Search follow-up (shipped)
 
-Local 0.2 preparation is implemented; public launch remains on HOLD pending
-separate approval and hosted acceptance. See [the scoped receipt](verification/ROADMAP-02.md).
+[PR #8](https://github.com/altsun/forklens/pull/8) extends metadata discovery
+beyond the first 100 forks. The owner shortcut checks one exact username
+plus the upstream repository name and verifies the selected upstream's
+numeric direct-parent identity and canonical name. It cannot rule out
+renamed, nested or non-direct forks.
 
-- Publish a static GitHub Pages demo **only after separate deployment approval**.
-- Provide shareable repository URLs and a guided example/demo, without embedding
-  a token or triggering hidden exploration requests.
-- Polish the existing light/dark presentation, keyboard navigation, mobile
-  layout, loading states, and rate-limit messages.
+Search more of network loads at most ten additional public fork-list pages
+per explicit action, up to 500 pages / 50,000 API entries per exploration.
+All retained metadata can be filtered and sorted, with at most 200 rows
+rendered at once. Stop/resume, a per-request deadline, known-rate cutoff,
+partial coverage and fail-closed identity conflicts are implemented.
+There is no instantaneous or exhaustive census claim: provider visibility,
+changing page order, duplicate/skipped rows, request quotas and the explicit
+cap can all limit coverage. Commit subjects remain manually observed previews
+only. See [the scoped search receipt](verification/NETWORK-SEARCH.md).
+Native synthetic tests verified the owner shortcut, multi-page search,
+request/error boundaries and stale identity refusal. Full 50,000-row native
+stress and new live functional API acceptance remain NOT RUN.
 
-Acceptance: verify the exact hosted revision and public API behavior once
-authorized, including a rate-limited response or a clearly labeled synthetic
-equivalent if a live rate limit cannot be observed safely. Check mobile layout,
-keyboard navigation, focus visibility, and accessible labels in a real browser.
-No live rate-limit or accessibility conformance claim without matching evidence.
+## Next priorities
 
-## 0.3 — Find promising forks
+### P1 - Large-network usability and coverage
 
-Local bounded signals and search over explicitly compared previews are implemented
-for this candidate; see [the scoped receipt](verification/ROADMAP-03.md). No
-additional automated API search or full-network census. Publication remains gated.
+- Measure memory, latency and responsiveness with deterministic large synthetic
+  fork fixtures, including near the 50,000-entry ceiling. Improve incremental
+  metadata indexing and bounded result presentation where measurement warrants
+  it; avoid unbounded storage, DOM growth or background requests.
+- Investigate a user-initiated exact repository locator for renamed forks and
+  safe public search alternatives, independently checking canonical repository
+  ID and direct parent versus root/source identity. Distinguish direct children,
+  renamed candidates, nested forks, unavailable records and unknown coverage
+  rather than treating them as interchangeable.
+- Make cursor, remaining action budget, loaded/estimated counts, partial/error
+  reasons and resume behavior understandable. Retain explicit user-controlled
+  pagination; do not claim whole-network completion merely from provider totals.
 
-- Explain active-fork signals such as recent pushes, stars, and observed commit
-  differences; distinguish unavailable values from zero.
-- Filter stale or archived forks and search commit messages within explicitly
-  declared request, page, and result boundaries.
-- Make ranking criteria and the inspected portion of a fork network visible.
+Acceptance: independent fixtures for exact and conflicting identity, duplicates,
+count drift, missing/renamed/nested records and cap/exhaustion boundaries; native
+large-fixture responsiveness and memory evidence with measured limits, keyboard
+and mobile use, zero hidden requests, no stale-result or export admission.
+Any separately approved real API acceptance uses a small declared request
+budget, stops on error/rate limit, and does not require exhausting the quota.
 
-Acceptance: independent known-answer fixtures for filter/ranking and search
-boundaries, bounded requests, and honest partial-result labels. Any real
-GitHub checks remain separately authorized. Results must never imply an
-exhaustive fork-network census or a guarantee of maintenance or code quality.
+### P2 - Request-budget and reliability polish
 
-## 0.4 — Compare precisely
+- Improve visibility of known/unknown public API budget, reset timing, timeouts,
+  cancellation, manual retry and progress without background polling.
+- Verify useful browser accessibility and slow/offline behavior; show actionable
+  empty states and focus recovery across metadata/owner/compare workflows.
+- Preserve public-only destinations, no token collection, no telemetry, safe
+  text rendering and strict expected identity before each comparison.
 
-Local precise branch/SHA resolution, pinned bounded pagination, changed-file
-preview and local Markdown/JSON exports are implemented for this candidate.
-[Scoped verification](verification/ROADMAP-04.md); live precise API acceptance
-and publication remain gated.
+Acceptance: bounded request oracle and positive/negative controls for
+unavailable, expired and exhausted quota observations, timeout, cancellation,
+late responses and navigation; native browser acceptance without hidden API,
+credential or storage scope expansion. Real rate-limit and full accessibility
+conformance claims require matching evidence.
 
-- Allow explicit branch or commit SHA selection, retaining exact upstream and
-  fork identities, rather than silently assuming default branches.
-- Add user-controlled commit pagination, a bounded file-change view, and
-  Markdown/JSON comparison exports with source refs, timestamp, and limits.
+### P3 - Offline reviver and audit tooling
 
-Acceptance: verify branch/SHA identity, stale-response handling, pagination
-bounds, count and status consistency, and export schema against independent
-fixtures. Show partial or unavailable results explicitly. Export only the
-selected public data, never credentials or private repository information.
+The 0.5 and 0.6 prototypes remain deliberately offline and HOLD-only. Prioritize
+additional compatibility and privacy review over expanding their authority.
 
-## 0.5 — Repository reviver
+- Improve review-plan and audit interoperability with deterministic synthetic
+  cases, exact input/output provenance and explicit unknown/partial values.
+- Evaluate an optional read-only local CLI or versioned Agent Ops adapter only
+  after separate approval. No installation, billing/CI/security inference or
+  telemetry by default.
+- Treat any real checkout, conflict preview, integration or remote operation as
+  a separate opt-in feature with a specific approved repository and scope.
+  Preserve user files and refs, isolate disposable data, refuse uncertain source
+  identity, avoid arbitrary repository code/hooks, verify cleanup and never
+  infer safety from a conflict-free preview. No automatic push or merge.
 
-A local-only HOLD review-plan prototype and synthetic conflict demonstration
-are prepared in this candidate. Real repository checkout/fetch or conflict
-preview requires separate approval and further independent acceptance. See
-[prototype scope](prototypes/reviver/README.md).
-
-- Produce a local integration plan for a user-selected public fork.
-- Preview conflicts in an isolated disposable local workspace, with a clear
-  distinction between findings and recommendations.
-- Require review of every proposed action; never automatically push or merge.
-
-Acceptance: authorize any local checkout or integration action separately,
-verify source identity, isolate working data, preserve user files and refs,
-and demonstrate cleanup and refusal paths with synthetic repositories.
-Do not run arbitrary repository code, infer safety from a conflict-free
-preview, or grant automatic write authority.
-
-## 0.6 — Agent Ops and optional tooling
-
-Local standalone audit-v1 converter and validator are prepared in this candidate.
-Agent Ops integration and optional plugin installation remain separate approval
-boundaries; see [prototype scope](prototypes/audit/README.md).
-
-- Provide a structured audit/export suitable for Agent Ops workflows.
-- Evaluate an optional local CLI or plugin with the same explicit limits and
-  request boundaries as the browser app.
-
-Acceptance: versioned export schema, reproducible provenance and independent
-fixtures; verify no hidden credentials, telemetry, or remote write authority.
-Integration and installation require separate approval.
+Acceptance: portable schema/byte and source-binding agreement, independent
+known-answer positives/negatives and mutations, privacy-minimized output,
+fail-closed HOLD semantics, synthetic Git isolation/refusal/cleanup, and separate
+reviewed actual consumer acceptance before claiming Agent Ops integration.
+Real integration and installation remain NOT RUN.
 
 ## Standing boundaries
 
 ForkLens remains public-only and read-only with respect to GitHub. No token
-collection, persistence, telemetry, automatic fork/sync/push/merge, or paid
-service is promised. GitHub's unauthenticated request budget is shared and
-finite; preserve visible request limits, manual pagination, and fail-closed
-handling of inconsistent or unavailable data. New permissions, hosting,
-external integrations, or changes to these boundaries require explicit,
-separate approval. See [project rules](AGENTS.md) and [current limitations](README.md#boundaries-and-known-limitations).
+collection, persistence, telemetry, automatic fork/sync/push/merge or paid
+service is promised. The unauthenticated request budget is shared and finite;
+preserve visible limits, user-controlled actions and fail-closed handling of
+inconsistent or unavailable data. New permissions, hosting, actual integration
+or changes to these boundaries require explicit separate approval.
+See [project rules](AGENTS.md) and [current limitations](README.md#boundaries-and-known-limitations).
 
 ## Roadmap documentation verification (L1)
 
-This document and its README link do not change the executable behavior or
-runtime configuration. The acceptance invariant is that every tracked path
-outside these two Markdown files retains the exact base blob and mode. Check
-the proposed revision against its reviewed base using:
+The original roadmap PR included a README link; its prior receipt is retained
+in Git history. This update changes only ROADMAP.md against exact reviewed base
+e82591b7842cd61a7a5e9214d20c376fb191d8b2. The invariant is that every other
+tracked path retains its exact blob and mode. Recheck the revision using:
 
-    git diff --name-status <reviewed-base> HEAD
-    git diff --exit-code <reviewed-base> HEAD -- . ':(exclude)README.md' ':(exclude)ROADMAP.md'
+    git diff --name-status e82591b7842cd61a7a5e9214d20c376fb191d8b2 HEAD
+    git diff --exit-code e82591b7842cd61a7a5e9214d20c376fb191d8b2 HEAD -- . ':(exclude)ROADMAP.md'
 
-The first command must show only the two documentation paths; the second must
-exit zero. Check the local document links and run the existing project tests
-and verifier. This is an exact tracked-content invariance check for a
-documentation-only change, not a new proof of application or hosted behavior.
+Only ROADMAP.md may appear in the first command; the second must exit zero.
+Check the local document links and run the existing project tests/verifier.
+This is exact tracked-content invariance for a documentation-only change,
+not a new proof of application or hosted behavior and not a deployment.
