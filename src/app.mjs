@@ -1,12 +1,13 @@
 import { parseRepository, repositoryUrl, compareWebUrl, commitWebUrl, mergeForks,
-  filterForks, isCurrent, MAX_PAGES, PAGE_SIZE, repositoryFromFragment, repositoryShareUrl } from './core.mjs';
+  promisingForks, activitySignal, comparisonObservation, observedComparison, observationSummary, RECENT_DAYS,
+  isCurrent, MAX_PAGES, PAGE_SIZE, repositoryFromFragment, repositoryShareUrl } from './core.mjs';
 import { createGitHubClient } from './github.mjs';
 
 const $ = id => document.getElementById(id);
 const els = Object.fromEntries([
   'repo-form','repository','search','example','share','share-output','share-url','share-status','search-status','search-error','workspace',
   'repo-link','repo-description','upstream-stars','upstream-forks','upstream-branch','loaded-count',
-  'filter','sort','active-only','fork-status','fork-error','fork-list','fork-empty','load-more',
+  'filter','sort','active-only','hide-stale','commit-filter','observed-status','ranking-status','fork-status','fork-error','fork-list','fork-empty','load-more',
   'page-status','compare-panel','compare-placeholder','compare-status','compare-error',
   'compare-result','base-name','base-branch','head-name','head-branch','compare-state','ahead','behind',
   'compare-link','commits-count','commit-list','rate-status'
@@ -17,7 +18,7 @@ const dates = new Intl.DateTimeFormat('en', { dateStyle:'medium', timeZone:'UTC'
 const state = {
   generation: 0, compareGeneration: 0, listController: null, compareController: null,
   upstream: null, rows: [], nextPage: null, capped: false, skipped: 0,
-  duplicates: 0, page: 0, loading: false, selected: null
+  duplicates: 0, page: 0, loading: false, selected: null, observedAt: null, observations: new Map()
 };
 
 function text(el, value) { el.textContent = String(value); }
@@ -118,7 +119,14 @@ function renderRepo() {
 function renderForks() {
   const focused = document.activeElement;
   const focusKey = focused instanceof HTMLElement ? focused.dataset.forkKey : null;
-  const rows = filterForks(state.rows, els.filter.value, els.sort.value, els['active-only'].checked);
+  const rows = promisingForks(state.rows, els.filter.value, els.sort.value, els['active-only'].checked,
+    els['hide-stale'].checked, state.observedAt, state.observations, els['commit-filter'].value);
+  const summary = observationSummary(state.rows, state.observations);
+  text(els['observed-status'], summary.compared + ' of ' + state.rows.length + ' loaded forks compared · ' +
+    summary.subjects + ' available observed first-page subjects · first 20 / 300 chars each max; no uninspected history searched.');
+  text(els['ranking-status'], els.sort.value === 'promising' ?
+    'Rank: recent, stale, unknown, archived; then most stars, then name. Recent = pushed within ' + RECENT_DAYS + ' days at exploration.' :
+    'Rank: selected field; ties by name. Activity uses ' + RECENT_DAYS + ' days at exploration. Unknown is not stale.');
   els['fork-list'].setAttribute('aria-busy', String(state.loading));
   text(els['loaded-count'], numbers.format(state.rows.length) + ' loaded');
   const messages = [state.loading ? 'Loading fork page…' : numbers.format(rows.length) + ' shown · filters and sorting apply to loaded forks only'];
@@ -136,7 +144,13 @@ function renderForks() {
     meta.append(element('span', '★ ' + numbers.format(row.stars)),
       element('span', '⑂ ' + numbers.format(row.forks)),
       element('span', 'Push: ' + dateLabel(row.pushedAt)));
-    if (row.archived) meta.append(element('span', 'Archived', 'archive'));
+    const signal = activitySignal(row, state.observedAt);
+    meta.append(element('span', {recent:'Recent push',stale:'Stale push',unknown:'Push unknown',archived:'Archived'}[signal],
+      signal === 'archived' || signal === 'stale' ? 'archive' : 'signal'));
+    const observed = observedComparison(row, state.observations);
+    meta.append(element('span', observed ?
+      'Observed +' + numbers.format(observed.ahead) + ' / −' + numbers.format(observed.behind) + ' · ' +
+      observed.baseBranch + ' → ' + observed.headBranch + ' · ' + new Date(observed.at).toISOString().slice(0,16).replace('T',' ') + ' UTC' : 'Not compared', 'observation'));
     content.append(meta);
     const button = element('button', 'Compare', 'secondary compare-button');
     button.type = 'button';
@@ -153,7 +167,9 @@ function renderForks() {
     replacement?.focus({ preventScroll:true });
   }
   els['fork-empty'].hidden = rows.length > 0 || state.loading;
-  text(els['fork-empty'], state.rows.length ? 'No loaded forks match these filters.' : 'No public forks appear in the loaded pages.');
+  text(els['fork-empty'], state.rows.length ? (els['commit-filter'].value.trim() ?
+    'No observed commit subjects match these filters. Uncompared or unreturned history was not searched.' :
+    'No loaded forks match these filters.') : 'No public forks appear in the loaded pages.');
   els['load-more'].hidden = state.nextPage === null;
   els['load-more'].disabled = state.loading;
   text(els['load-more'], state.loading ? 'Loading…' : 'Load next page');
@@ -204,6 +220,9 @@ function resetExploration() {
   state.duplicates = 0;
   state.page = 0;
   state.loading = false;
+  state.observedAt = Date.now();
+  state.observations.clear();
+  els['commit-filter'].value = '';
   els.workspace.hidden = true;
   els.search.disabled = false;
   text(els.search, 'Explore forks →');
@@ -253,6 +272,8 @@ async function selectFork(row) {
   const controller = new AbortController();
   state.compareController = controller;
   state.selected = row;
+  // A newly requested comparison supersedes the old observation, even on failure.
+  state.observations.delete(row.id);
   renderForks();
   els['compare-placeholder'].hidden = true;
   els['compare-result'].hidden = true;
@@ -271,9 +292,12 @@ async function selectFork(row) {
       throw new Error('A repository identity changed. Explore the upstream again before comparing.');
     }
     updateRate(result.rate);
+    const observation = comparisonObservation(result.upstream, result.fork, result.comparison, Date.now());
     state.upstream = result.upstream;
+    state.observations.set(row.id, observation);
     renderRepo();
     renderComparison(result);
+    renderForks();
     text(els['compare-status'], 'Default branches verified for this comparison.');
   } catch (error) {
     if (isCurrent(state.generation, generation, state.compareGeneration, compareGeneration)) {
@@ -326,6 +350,8 @@ prefillFragment();
 els.filter.addEventListener('input', renderForks);
 els.sort.addEventListener('change', renderForks);
 els['active-only'].addEventListener('change', renderForks);
+els['hide-stale'].addEventListener('change', renderForks);
+els['commit-filter'].addEventListener('input', renderForks);
 els['load-more'].addEventListener('click', () => {
   if (state.upstream && state.nextPage !== null && !state.loading) {
     fetchForkPage(state.nextPage, state.generation, state.listController);

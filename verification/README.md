@@ -161,3 +161,5 @@ distinct independently read main/fork-main or arbitrary valid refs.
   and release/deployment remain NOT RUN. No overall security PASS.
 
 For the 0.2 local share/delivery extension, see [the dedicated verification receipt](ROADMAP-02.md).
+
+For the 0.3 loaded-only activity/search extension, see [the scoped receipt](ROADMAP-03.md).

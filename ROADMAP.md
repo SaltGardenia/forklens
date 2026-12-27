@@ -34,6 +34,10 @@ No live rate-limit or accessibility conformance claim without matching evidence.
 
 ## 0.3 — Find promising forks
 
+Local bounded signals and search over explicitly compared previews are implemented
+for this candidate; see [the scoped receipt](verification/ROADMAP-03.md). No
+additional automated API search or full-network census. Publication remains gated.
+
 - Explain active-fork signals such as recent pushes, stars, and observed commit
   differences; distinguish unavailable values from zero.
 - Filter stale or archived forks and search commit messages within explicitly

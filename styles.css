@@ -69,6 +69,11 @@ h2 { font-size:25px; letter-spacing:-.04em; margin:3px 0 0; line-height:1.2; }h2
 .filters { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(125px,1fr); gap:10px; }.field { min-width:0; }.field label { display:block; margin-bottom:5px; }.field input,.field select { padding:9px 11px; min-height:42px; font-size:14px; }
 .checkbox { margin:12px 0 0; display:flex; align-items:center; gap:8px; font-weight:500; }.checkbox input { width:18px; height:18px; accent-color:var(--accent); }
 #fork-status { margin:12px 0 0; }
+.activity-filters { display:flex; flex-wrap:wrap; gap:0 18px; }
+#ranking-status,#observed-status { margin:8px 0; }
+.commit-filter { margin-top:12px; }
+.signal,.observation { border-radius:5px; padding:1px 5px; background:var(--surface2); color:var(--muted); }
+.observation { overflow-wrap:anywhere; }
 .fork-list,.commit-list { list-style:none; padding:0; margin:12px 0; }
 .fork-card { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; padding:15px 0; border-bottom:1px solid var(--border); }.fork-card:first-child { border-top:1px solid var(--border); }.fork-content { min-width:0; }.fork-card a { font-size:16px; font-weight:750; overflow-wrap:anywhere; }.fork-card p { font-size:13px; color:var(--muted); margin:4px 0 7px; overflow-wrap:anywhere; }
 .fork-meta { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; font-size:12px; color:var(--muted); }.fork-meta strong { color:var(--ink); }.archive { background:var(--warning-bg); color:var(--warning); border-radius:5px; padding:1px 5px; }

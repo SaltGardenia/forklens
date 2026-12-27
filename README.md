@@ -44,6 +44,10 @@ remain unverified. See [the 0.2 receipt](verification/ROADMAP-02.md).
 - Verify public repository identity and show stars, reported forks, and default branch.
 - Browse fork pages ordered by GitHub's stargazer sort, then filter and sort the
   **loaded** results by name, language, description, stars, forks, update or push time.
+  The Promising signals sort ranks recent (pushed within 90 days of exploration),
+  stale, unknown, then archived, with ties by stars and name. Filter known
+  stale pushes or archives independently; unknown/future push dates are not
+  evidence of staleness. These are signals, not a maintenance or quality score.
 - Load each additional page explicitly. Up to five pages of 100 API entries
   are allowed per exploration; duplicate IDs/names and invalid entries are
   not silently counted as independent forks.
@@ -54,6 +58,12 @@ remain unverified. See [the 0.2 receipt](verification/ROADMAP-02.md).
   status and total commit counts; the first page shows up to 20 commits.
   Contradictory counts or an incomplete direct-lineage identity refuse rather
   than display a misleading comparison.
+- Compare a fork explicitly to retain its latest successful observed ahead/behind
+  counts, branches, observation time and available bounded subjects for this
+  exploration. Search observed commit subjects locally, across only those
+  returned first pages (up to 20 subjects, first 300 UTF-16 code units each).
+  Missing subjects, unreturned history and uncompared forks are not searched.
+  The inspected count is visible; search and filters make no API requests.
 - Open the corresponding repositories, compare page, or commit on GitHub.
   No automatic fork, sync, merge, issue comment, push, or other write action.
 
