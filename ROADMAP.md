@@ -68,6 +68,11 @@ selected public data, never credentials or private repository information.
 
 ## 0.5 — Repository reviver
 
+A local-only HOLD review-plan prototype and synthetic conflict demonstration
+are prepared in this candidate. Real repository checkout/fetch or conflict
+preview requires separate approval and further independent acceptance. See
+[prototype scope](prototypes/reviver/README.md).
+
 - Produce a local integration plan for a user-selected public fork.
 - Preview conflicts in an isolated disposable local workspace, with a clear
   distinction between findings and recommendations.

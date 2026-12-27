@@ -165,3 +165,5 @@ For the 0.2 local share/delivery extension, see [the dedicated verification rece
 For the 0.3 loaded-only activity/search extension, see [the scoped receipt](ROADMAP-03.md).
 
 For the 0.4 precise ref/pagination/file/export extension, see [the scoped receipt](ROADMAP-04.md).
+
+For the standalone 0.5 local reviver prototype, see [the scoped receipt](ROADMAP-05.md).
