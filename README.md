@@ -161,4 +161,9 @@ Primary interface references:
 
 See the [roadmap](ROADMAP.md) for proposed milestones and acceptance criteria.
 
+## Contributing
+
+Contributions are welcome! Read the [contributor guide](CONTRIBUTING.md)
+for local setup, small changes, verification and pull requests.
+
 Released under the [MIT License](LICENSE).

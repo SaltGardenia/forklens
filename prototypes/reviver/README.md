@@ -69,3 +69,12 @@ The second command intentionally skips actual Git worlds; report the limit.
 See [exact receipt](../../verification/ROADMAP-05.md). The normal browser app,
 five-asset delivery and existing Pages workflow remain unchanged; no new
 deployment permission.
+
+P3 interoperability: expected identity key order does not alter canonical
+plan stdout; the source byte digest still identifies the precise export.
+Only four-digit UTC-year millisecond instants are portable. Refusal messages
+use an exact fixed allowlist, otherwise generic HOLD. Run separately:
+
+    node verification/interop-check.mjs
+
+See [P3 scoped evidence](../../verification/ROADMAP-P3-INTEROP.md).

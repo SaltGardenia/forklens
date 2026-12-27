@@ -17,7 +17,8 @@ function canonicalName(value){
   try{return typeof value==='string'&&parseRepository(value).fullName===value;}catch{return false;}
 }
 function instant(value){
-  if(typeof value!=='string')return false;
+  // Keep review-plan provenance portable with the audit-v1 descriptor.
+  if(typeof value!=='string'||!/^[0-9]{4}-/.test(value))return false;
   const parsed=Date.parse(value);
   return Number.isFinite(parsed)&&new Date(parsed).toISOString()===value;
 }
@@ -60,6 +61,8 @@ export function reportFromBytes(bytes,digest){
   require(Buffer.from(canonicalJson(value),'utf8').equals(bytes),'Noncanonical, duplicate-key or altered export format.');
   return value;
 }
+// Exact plan stdout representation shared with the audit binding.
+export function serializeReviewPlan(plan){return Buffer.from(canonicalJson(plan),'utf8');}
 export function createReviewPlan(report,expected,digest){
   require(typeof digest==='string'&&DIGEST.test(digest),'Expected digest missing.');
   require(createHash('sha256').update(canonicalJson(report),'utf8').digest('hex')===digest,'Export digest mismatch.');
@@ -93,7 +96,8 @@ export function createReviewPlan(report,expected,digest){
     mode:'preview-only',readiness:'HOLD',authority:'No checkout, fetch, integration, push, merge or deployment authority.',
     provenance:'Caller-supplied digest and exact expected identities matched the exported report; independent provider identity and lineage not reverified.',
     exportSha256:digest,observedAt:report.observedAt,lastPageAt:report.lastPageAt,
-    base:Object.freeze({...expected.base}),head:Object.freeze({...expected.head}),
+    base:Object.freeze({repository:expected.base.repository,id:expected.base.id,sha:expected.base.sha}),
+    head:Object.freeze({repository:expected.head.repository,id:expected.head.id,sha:expected.head.sha}),
     reported:Object.freeze({status:report.status,ahead:report.ahead,behind:report.behind,
       loadedCommits:c.loaded,partialCommitPreview:!c.completeWithinReportedTotal,returnedFiles:report.files?.returned??null,
       shownFiles:report.files?.preview.length??null,exhaustiveFiles:false}),
