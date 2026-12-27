@@ -51,3 +51,31 @@ mobile and compare regression. Actual 500-page limit covered by finite
 oracle/API boundary; native 50k stress/real provider paging NOT RUN.
 No live API, hosted release/deploy, Agent Ops mutation, dependency or
 workflow edits. Five static assets only in unchanged Pages projection.
+
+## Exact-head identity reconciliation correction
+
+Independent review of d8c1756763b5d638b35e155976c279ce0a338911 found that
+an owner-lookup snapshot could be silently removed when later fork pages
+reported its same name with a new ID or its same ID with a renamed name,
+leaving comparison/export bound to the old identity. The correction checks
+both halves of pair identity before admitting any page, including within-page
+conflicts, prior paged rows and owner results. Exact pair duplicates alone
+can reconcile; inconsistent halves cause exploration HOLD, previous metadata
+retained as non-actionable partial observations, no new page accepted. Reset
+selected comparison, abort its controller/invalidate generation, clear all
+observed comparison subjects, hide export and disable compare/search until
+fresh explicit Explore. Owner lookup conflicting with previously observed
+identity uses the same HOLD. No claim that a previous snapshot is current.
+
+    node verification/network-check.mjs
+    python verification/network-identity-smoke.py --chrome <existing Chrome executable>
+
+10 independent identity-list worlds and 4 exact-pair controls, including
+case-insensitive exact positive, both inconsistency directions and within-page
+contradictions; three additional actual source mutants rejected. Native
+Chrome159 synthetic 27 GET with exact-pair selection/observation/export
+preserved, same-name replacement clears existing result, same-ID rename
+while comparison in-flight aborts and remains hidden after late response,
+partial status and disabled gates, fresh Explore recovery; zero external or
+page errors. Win/WSL unit 19/19 and applicable formal exit0 (Linux Bash gate PASS); existing network native 35 GET and four prior native regressions 34/15/39/10 GET all rerun PASS, zero real external requests. No actual live identity change
+or provider/network calls.

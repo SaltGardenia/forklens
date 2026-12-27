@@ -307,6 +307,20 @@ export function normalizeForkPage(data, upstream) {
   return { rows, skipped, rawCount: data.length };
 }
 
+// A canonical name and numeric ID form one observed identity. Exact pair
+// duplicates are harmless; either half changing invalidates reconciliation.
+export function sameForkIdentity(left,right){
+  return left.id===right.id&&sameRepository(left.ref,right.ref);
+}
+export function forkIdentityConflict(existing,incoming){
+  const byId=new Map(),byName=new Map();
+  for(const row of [...existing,...incoming]){
+    const name=row.ref.fullName.toLowerCase();
+    if((byId.has(row.id)&&byId.get(row.id)!==name)||(byName.has(name)&&byName.get(name)!==row.id))return true;
+    byId.set(row.id,name);byName.set(name,row.id);
+  }
+  return false;
+}
 export function mergeForks(existing, incoming) {
   const ids = new Set(existing.map(x => x.id));
   const names = new Set(existing.map(x => x.ref.fullName.toLowerCase()));

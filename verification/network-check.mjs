@@ -39,3 +39,31 @@ for(const [before,after] of [
  assert.ok(differences(mutant)>0,before);
 }
 console.log('PASS 4000 network pagination worlds (2495 continue, 5 cap), 15 explicit decision cases, 6/6 source mutants.');
+
+// Independent identity known-answer matrix including exact pair repeats and
+// each inconsistent half, plus conflicts within the incoming page.
+const row=(id,name)=>({id,ref:{owner:name.split('/')[0],repo:name.split('/')[1],fullName:name}});
+const a=row(1,'a/repo'),b=row(2,'b/repo'),same=row(1,'A/repo'),rename=row(1,'renamed/repo'),replacement=row(3,'a/repo');
+const identityCases=[
+ [[a],[same],false],[[a],[b],false],[[a],[rename],true],[[a],[replacement],true],
+ [[a,b],[row(2,'A/repo')],true],[[],[a,rename],true],[[],[a,replacement],true],
+ [[a,b],[same,b],false],[[a,rename],[],true],[[a,replacement],[],true]
+];
+function identityDifferences(subject){
+ let bad=0;
+ for(const [existing,incoming,want] of identityCases)bad+=Number(subject.forkIdentityConflict(existing,incoming)!==want);
+ for(const [value,want] of [[same,true],[b,false],[rename,false],[replacement,false]])
+  bad+=Number(subject.sameForkIdentity(a,value)!==want);
+ return bad;
+}
+assert.equal(identityDifferences(actual),0);
+for(const [before,after] of [
+ ['byId.has(row.id)&&byId.get(row.id)!==name','false'],
+ ['byName.has(name)&&byName.get(name)!==row.id','false'],
+ ['left.id===right.id&&sameRepository(left.ref,right.ref)','left.id===right.id||sameRepository(left.ref,right.ref)']
+]){
+ assert.equal(source.split(before).length,2);
+ const mutant=await import('data:text/javascript;base64,'+Buffer.from(source.replace(before,after)).toString('base64'));
+ assert.ok(identityDifferences(mutant)>0,before);
+}
+console.log('PASS 10 identity-list and 4 exact-pair controls, 3/3 identity mutants.');

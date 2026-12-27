@@ -1,6 +1,6 @@
 import { parseRepository, repositoryUrl, compareWebUrl, commitWebUrl, mergeForks,
   promisingForks, activitySignal, comparisonObservation, observedComparison, observationSummary, RECENT_DAYS,
-  isCurrent, MAX_PAGES, PAGE_SIZE, NETWORK_BATCH_PAGES, networkDecision, directFork, repositoryFromFragment, repositoryShareUrl, refChoice, pinnedWebUrl, comparisonExport, MAX_COMPARE_PAGES, DataError } from './core.mjs';
+  isCurrent, MAX_PAGES, PAGE_SIZE, NETWORK_BATCH_PAGES, networkDecision, directFork, sameForkIdentity, forkIdentityConflict, repositoryFromFragment, repositoryShareUrl, refChoice, pinnedWebUrl, comparisonExport, MAX_COMPARE_PAGES, DataError } from './core.mjs';
 import { createGitHubClient } from './github.mjs';
 
 const $ = id => document.getElementById(id);
@@ -22,7 +22,7 @@ const state = {
   generation: 0, compareGeneration: 0, listController: null, compareController: null,
   upstream: null, rows: [], nextPage: null, capped: false, skipped: 0,
   duplicates: 0, page: 0, loading: false, selected: null, observedAt: null, observations: new Map(),
-  comparison: null, compareLoading: false, scan: null, targeted: [], networkStatus: "", ownerStatus: "", resultPage: 0
+  comparison: null, compareLoading: false, scan: null, targeted: [], networkStatus: "", ownerStatus: "", resultPage: 0, identityBlocked: false
 };
 
 function text(el, value) { el.textContent = String(value); }
@@ -174,7 +174,7 @@ function renderForks() {
     content.append(meta);
     const button = element('button', 'Compare', 'secondary compare-button');
     button.type = 'button';
-    button.disabled = Boolean(state.scan);
+    button.disabled = Boolean(state.scan)||state.identityBlocked;
     button.dataset.forkKey = String(row.id);
     button.setAttribute('aria-label', 'Compare ' + row.ref.fullName);
     button.setAttribute('aria-pressed', String(state.selected?.id === row.id));
@@ -193,16 +193,16 @@ function renderForks() {
     (state.nextPage !== null || state.capped ? 'No matches in the loaded pages. Search more of network or find an exact owner.' : 'No listed forks match these filters.')) : 'No public forks appear in the loaded pages.');
   els['load-more'].hidden = state.nextPage === null;
   els['load-more'].disabled = state.loading;
-  els['network-search'].disabled = state.loading || state.compareLoading || state.nextPage === null;
+  els['network-search'].disabled = state.loading || state.compareLoading || state.nextPage === null || state.identityBlocked;
   els['network-stop'].hidden = !state.scan;
   els['network-stop'].disabled = !state.scan || state.scan.signal.aborted;
-  els['owner-lookup'].disabled = state.loading || state.compareLoading;
+  els['owner-lookup'].disabled = state.loading || state.compareLoading || state.identityBlocked;
   text(els['network-status'],state.networkStatus);
   text(els['owner-status'],state.ownerStatus);
-  els['compare-again'].disabled = !state.selected || Boolean(state.scan);
-  els['compare-more'].disabled = state.compareLoading || Boolean(state.scan);
+  els['compare-again'].disabled = !state.selected || Boolean(state.scan) || state.identityBlocked;
+  els['compare-more'].disabled = state.compareLoading || Boolean(state.scan) || state.identityBlocked;
   text(els['load-more'], state.loading ? 'Loading…' : 'Load next page');
-  const pageMessage = state.capped ? 'Reached the ' + MAX_PAGES + '-page limit (' + (PAGE_SIZE * MAX_PAGES) + ' API entries max).' :
+  const pageMessage = state.identityBlocked ? 'Identity conflict: coverage is partial. Explore again to verify current identities.' : state.capped ? 'Reached the ' + MAX_PAGES + '-page limit (' + (PAGE_SIZE * MAX_PAGES) + ' API entries max).' :
     state.nextPage !== null ? 'Page ' + state.page + ' · load more when ready.' :
     state.page ? (state.skipped || state.duplicates || state.rows.length !== state.upstream.forks ?
       'API pages exhausted; reported count or skipped/duplicate entries prevent a complete census.' :
@@ -212,15 +212,27 @@ function renderForks() {
 // Each request has a finite deadline; aborting an explicit search never
 // commits its late response, and the last successful page remains usable.
 const requestSignal=controller=>AbortSignal.any([controller.signal,AbortSignal.timeout(15000)]);
+function blockIdentity(){
+  // Retain previously observed metadata as non-actionable evidence; never
+  // substitute a new identity for a selected fork or an already bound result.
+  state.identityBlocked=true;state.nextPage=null;state.capped=false;
+  state.observations.clear();resetCompare();
+  state.networkStatus='Repository identity changed. Coverage is partial; explore again before comparing or searching.';
+  state.ownerStatus='';
+  setError(els['fork-error'],state.networkStatus);
+}
 async function loadForkPage(page,generation,controller) {
   const signal=requestSignal(controller);
   try {
     const result=await client.forks(state.upstream,page,signal);
     if(!isCurrent(state.generation,generation)||controller.signal.aborted)return {canceled:true};
     if(signal.aborted)throw signal.reason;
+    if(forkIdentityConflict([...state.rows,...state.targeted],result.rows)){
+      updateRate(result.rate);blockIdentity();return {failed:true};
+    }
     const merged=mergeForks(state.rows,result.rows);
     state.rows=merged.rows;
-    state.targeted=state.targeted.filter(x=>!state.rows.some(row=>row.id===x.id||row.ref.fullName.toLowerCase()===x.ref.fullName.toLowerCase()));
+    state.targeted=state.targeted.filter(x=>!state.rows.some(row=>sameForkIdentity(row,x)));
     state.duplicates+=merged.duplicates;state.skipped+=result.skipped;
     state.page=page;state.nextPage=result.nextPage;state.capped=result.capped;
     updateRate(result.rate);
@@ -241,7 +253,7 @@ async function fetchForkPage(page,generation,controller){
   finally{if(isCurrent(state.generation,generation)){state.loading=false;renderForks();}}
 }
 async function searchNetwork(){
-  if(!state.upstream||state.loading||state.compareLoading||state.nextPage===null)return;
+  if(!state.upstream||state.loading||state.compareLoading||state.nextPage===null||state.identityBlocked)return;
   const generation=state.generation,controller=new AbortController();
   state.scan=controller;state.listController=controller;state.loading=true;
   state.networkStatus='Searching more public fork metadata…';
@@ -253,12 +265,12 @@ async function searchNetwork(){
       attempted++;
       const result=await loadForkPage(state.nextPage,generation,controller);
       if(!current())return;
-      if(result.canceled)break;
+      if(result.canceled||state.identityBlocked)break;
       failed=Boolean(result.failed);remaining=result.remaining??null;
       state.networkStatus='Searching… '+attempted+' of '+NETWORK_BATCH_PAGES+' page requests; '+state.rows.length+' unique loaded.';
       renderForks();
     }
-    if(!current())return;
+    if(!current()||state.identityBlocked)return;
     const outcome=networkDecision({nextPage:state.nextPage,remaining,attempted,canceled:controller.signal.aborted,failed});
     const messages={stopped:'Search stopped. Loaded results kept; continue explicitly.',
       error:'Search stopped on an error. Loaded results kept; retry explicitly.',
@@ -271,7 +283,7 @@ async function searchNetwork(){
   }
 }
 async function findOwnerFork(){
-  if(!state.upstream||state.loading||state.compareLoading)return;
+  if(!state.upstream||state.loading||state.compareLoading||state.identityBlocked)return;
   const generation=state.generation,controller=new AbortController();
   const upstream=state.upstream;
   let ref;
@@ -291,9 +303,10 @@ async function findOwnerFork(){
     updateRate(result.rate);
     if(!directFork(upstream,result.repo))throw new Error('This exact repository is not a verified direct fork of the selected upstream.');
     const known=mergeForks(state.rows,state.targeted).rows;
-    if(known.some(x=>(x.id===result.repo.id)!==(x.ref.fullName.toLowerCase()===result.repo.ref.fullName.toLowerCase())))
-      throw new Error('Repository ID or name changed; explore again for consistent metadata.');
-    if(!known.some(x=>x.id===result.repo.id)){
+    if(forkIdentityConflict(known,[result.repo])){
+      blockIdentity();return;
+    }
+    if(!known.some(x=>sameForkIdentity(x,result.repo))){
       if(state.targeted.length>=100)throw new Error('Owner lookup result cap reached; explore again to reset.');
       state.targeted=mergeForks(state.targeted,[result.repo]).rows;
     }
@@ -312,7 +325,7 @@ function resetExploration() {
   // invalid. A late response can never populate a replacement search.
   state.generation += 1;
   state.listController?.abort();
-  state.scan=null;state.targeted=[];state.networkStatus="";state.ownerStatus="";state.resultPage=0;
+  state.scan=null;state.targeted=[];state.networkStatus="";state.ownerStatus="";state.resultPage=0;state.identityBlocked=false;
   resetCompare();
   state.upstream = null;
   state.rows = [];
@@ -367,7 +380,7 @@ async function explore(event) {
   }
 }
 async function selectFork(row) {
-  if (!state.upstream || state.scan) return;
+  if (!state.upstream || state.scan || state.identityBlocked) return;
   state.compareController?.abort();
   const generation = state.generation;
   const compareGeneration = ++state.compareGeneration;
@@ -492,7 +505,7 @@ function refsChanged() {
 }
 async function loadComparisonPage() {
   const previous=state.comparison;
-  if(!previous?.comparison.nextPage||state.compareLoading||state.scan)return;
+  if(!previous?.comparison.nextPage||state.compareLoading||state.scan||state.identityBlocked)return;
   const generation=state.generation, compareGeneration=state.compareGeneration;
   state.compareLoading=true;
   els['compare-more'].disabled=true;
@@ -528,7 +541,7 @@ async function loadComparisonPage() {
 }
 function saveComparison(format){
   const result=state.comparison;
-  if(!result)return;
+  if(!result||state.identityBlocked)return;
   const content=comparisonExport(result,format);
   const url=URL.createObjectURL(new Blob([content],{type:format==='json'?'application/json':'text/markdown'}));
   const link=document.createElement('a');
@@ -568,7 +581,7 @@ els['network-search'].addEventListener('click',searchNetwork);
 els['network-stop'].addEventListener('click',()=>{state.scan?.abort();renderForks();});
 els['owner-lookup'].addEventListener('click',findOwnerFork);
 els['load-more'].addEventListener('click', () => {
-  if (state.upstream && state.nextPage !== null && !state.loading) {
+  if (state.upstream && state.nextPage !== null && !state.loading && !state.identityBlocked) {
     const controller=new AbortController();state.listController=controller;
     fetchForkPage(state.nextPage, state.generation, controller);
   }
