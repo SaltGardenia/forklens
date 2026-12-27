@@ -81,6 +81,13 @@ h2 { font-size:25px; letter-spacing:-.04em; margin:3px 0 0; line-height:1.2; }h2
 @media (prefers-color-scheme:dark) { .compare-button[aria-pressed=true] { color:#10241d; } }
 .pagination { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }.empty-card { background:var(--surface2); border:1px dashed var(--border); border-radius:12px; padding:18px; color:var(--muted); }
 .compare-panel { position:sticky; top:16px; }.branch-icon { font-size:27px; color:var(--accent); font-weight:800; }.compare-placeholder { border:1px dashed var(--border); border-radius:14px; padding:28px 16px; text-align:center; color:var(--muted); }.compare-placeholder h3 { color:var(--ink); margin:12px 0 5px; font-size:17px; }.compare-placeholder p { font-size:13px; margin:0; }.compare-illustration { color:var(--accent); font-family:ui-monospace, monospace; line-height:1.2; font-size:19px; }.fork-line { color:var(--muted); font-size:15px; }
+.ref-controls { margin:0 0 14px; border:1px solid var(--border); background:var(--surface2); border-radius:12px; padding:10px; }
+.ref-controls summary { font-size:14px; font-weight:750; cursor:pointer; }
+.ref-controls p { margin:8px 0; }
+.ref-field { display:grid; gap:4px; margin:8px 0; }
+.ref-field input,.ref-field select { font-size:13px; padding:8px 10px; }
+.ref-controls button { margin-top:10px; }
+.export-actions { display:flex; flex-wrap:wrap; gap:8px; }
 .branch-pair { display:grid; gap:10px; margin:14px 0; }.branch-pair>div { background:var(--surface2); padding:10px; border-radius:10px; }.branch-pair strong { display:block; font-size:14px; overflow-wrap:anywhere; }.branch-pair code { font:12px ui-monospace,monospace; color:var(--muted); overflow-wrap:anywhere; }
 .compare-state { color:var(--ink); font-weight:750; margin:14px 0; }.compare-metrics { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px; }.compare-metrics .metric { padding:15px; background:var(--accent-soft); border-radius:12px; }.compare-metrics .behind { background:var(--warning-bg); color:var(--warning); }.compare-metrics .ahead { color:var(--accent-dark); }.compare-metrics .metric strong { font-size:30px; }.wide-button { width:100%; }.commits-title { margin:22px 0 5px; font-size:17px; }.commit-list li { border-top:1px solid var(--border); padding:10px 0; font-size:13px; overflow-wrap:anywhere; }.commit-list a { display:inline-block; font:12px ui-monospace,monospace; font-weight:700; }.commit-list p { margin:3px 0 0; }.commit-list small { color:var(--muted); }
 .footer { display:flex; justify-content:space-between; gap:16px; padding:20px 0 30px; color:var(--muted); font-size:12px; border-top:1px solid var(--border); }

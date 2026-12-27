@@ -1,6 +1,6 @@
 import { parseRepository, repositoryUrl, compareWebUrl, commitWebUrl, mergeForks,
   promisingForks, activitySignal, comparisonObservation, observedComparison, observationSummary, RECENT_DAYS,
-  isCurrent, MAX_PAGES, PAGE_SIZE, repositoryFromFragment, repositoryShareUrl } from './core.mjs';
+  isCurrent, MAX_PAGES, PAGE_SIZE, repositoryFromFragment, repositoryShareUrl, refChoice, pinnedWebUrl, comparisonExport, MAX_COMPARE_PAGES, DataError } from './core.mjs';
 import { createGitHubClient } from './github.mjs';
 
 const $ = id => document.getElementById(id);
@@ -10,7 +10,9 @@ const els = Object.fromEntries([
   'filter','sort','active-only','hide-stale','commit-filter','observed-status','ranking-status','fork-status','fork-error','fork-list','fork-empty','load-more',
   'page-status','compare-panel','compare-placeholder','compare-status','compare-error',
   'compare-result','base-name','base-branch','head-name','head-branch','compare-state','ahead','behind',
-  'compare-link','commits-count','commit-list','rate-status'
+  'compare-link','commits-count','commit-list','rate-status','base-kind','head-kind','base-ref','head-ref',
+  'pin-defaults','compare-again','compare-more','compare-page-status','compare-page-error','commit-scope',
+  'compare-files','file-count','file-scope','export-md','export-json','compare-source-time','precise-controls'
 ].map(id => [id, $(id)]));
 const client = createGitHubClient();
 const numbers = new Intl.NumberFormat('en');
@@ -18,7 +20,8 @@ const dates = new Intl.DateTimeFormat('en', { dateStyle:'medium', timeZone:'UTC'
 const state = {
   generation: 0, compareGeneration: 0, listController: null, compareController: null,
   upstream: null, rows: [], nextPage: null, capped: false, skipped: 0,
-  duplicates: 0, page: 0, loading: false, selected: null, observedAt: null, observations: new Map()
+  duplicates: 0, page: 0, loading: false, selected: null, observedAt: null, observations: new Map(),
+  comparison: null, compareLoading: false
 };
 
 function text(el, value) { el.textContent = String(value); }
@@ -98,6 +101,14 @@ function resetCompare() {
   state.compareGeneration += 1;
   state.compareController = null;
   state.selected = null;
+  state.comparison = null;
+  state.compareLoading = false;
+  for(const side of ['base','head']){els[side+'-kind'].value='default';els[side+'-ref'].value='';els[side+'-ref'].disabled=true;}
+  els['pin-defaults'].checked=false;
+  els['precise-controls'].open=false;
+  els['compare-again'].disabled = true;
+  els['compare-more'].hidden = true;
+  setError(els['compare-page-error']);
   els['compare-panel'].setAttribute('aria-busy', 'false');
   els['compare-placeholder'].hidden = false;
   els['compare-result'].hidden = true;
@@ -272,6 +283,11 @@ async function selectFork(row) {
   const controller = new AbortController();
   state.compareController = controller;
   state.selected = row;
+  state.comparison = null;
+  state.compareLoading = true;
+  els['compare-again'].disabled = false;
+  els['compare-more'].hidden = true;
+  setError(els['compare-page-error']);
   // A newly requested comparison supersedes the old observation, even on failure.
   state.observations.delete(row.id);
   renderForks();
@@ -281,10 +297,14 @@ async function selectFork(row) {
   els['commit-list'].replaceChildren();
   setError(els['compare-error']);
   els['compare-panel'].setAttribute('aria-busy', 'true');
-  text(els['compare-status'], 'Checking current default branches for ' + row.ref.fullName + '…');
+  text(els['compare-status'], 'Checking selected refs for ' + row.ref.fullName + '…');
   if (globalThis.matchMedia('(max-width: 850px)').matches) els['compare-panel'].scrollIntoView({ block:'start' });
   try {
-    const result = await client.compare(state.upstream, row, controller.signal);
+    const choices = {base:refChoice(els['base-kind'].value,els['base-ref'].value),
+      head:refChoice(els['head-kind'].value,els['head-ref'].value)};
+    const precise=els['pin-defaults'].checked||choices.base.kind!=='default'||choices.head.kind!=='default';
+    const result = await (precise ? client.comparePrecise(state.upstream,row,choices,controller.signal) :
+      client.compare(state.upstream,row,controller.signal));
     if (!isCurrent(state.generation, generation, state.compareGeneration, compareGeneration)) return;
     // Numeric identity must remain the selected fork and upstream, not a
     // newly created repository reusing the same name.
@@ -292,37 +312,42 @@ async function selectFork(row) {
       throw new Error('A repository identity changed. Explore the upstream again before comparing.');
     }
     updateRate(result.rate);
-    const observation = comparisonObservation(result.upstream, result.fork, result.comparison, Date.now());
+    const observation = comparisonObservation(result.upstream, result.fork, result.comparison, result.observedAt,result.refs);
     state.upstream = result.upstream;
     state.observations.set(row.id, observation);
+    state.comparison = result;
     renderRepo();
     renderComparison(result);
     renderForks();
-    text(els['compare-status'], 'Default branches verified for this comparison.');
+    text(els['compare-status'], result.refs ? 'Both refs resolved to immutable commits.' : 'Default branches verified for this comparison.');
   } catch (error) {
     if (isCurrent(state.generation, generation, state.compareGeneration, compareGeneration)) {
       text(els['compare-status'], '');
       handleError(error, els['compare-error']);
     }
   } finally {
-    if (isCurrent(state.generation, generation, state.compareGeneration, compareGeneration)) els['compare-panel'].setAttribute('aria-busy', 'false');
+    if (isCurrent(state.generation, generation, state.compareGeneration, compareGeneration)) {
+      state.compareLoading = false;
+      els['compare-panel'].setAttribute('aria-busy', 'false');
+    }
   }
 }
 function renderComparison(result) {
   const { upstream, fork, comparison } = result;
   text(els['base-name'], upstream.ref.fullName);
-  text(els['base-branch'], upstream.defaultBranch);
+  text(els['base-branch'], result.refs ? result.refs.base.name + ' @ ' + result.refs.base.sha : upstream.defaultBranch);
   text(els['head-name'], fork.ref.fullName);
-  text(els['head-branch'], fork.defaultBranch);
+  text(els['head-branch'], result.refs ? result.refs.head.name + ' @ ' + result.refs.head.sha : fork.defaultBranch);
   text(els.ahead, numbers.format(comparison.ahead));
   text(els.behind, numbers.format(comparison.behind));
   text(els['compare-state'], ({
-    identical:'Default branches are identical',
+    identical:result.refs?'Pinned commits are identical':'Default branches are identical',
     ahead:'Fork has additional commits',
     behind:'Fork is behind upstream',
     diverged:'Branches have diverged'
   })[comparison.status]);
-  els['compare-link'].href = compareWebUrl(upstream, fork);
+  text(els['compare-source-time'],'Observed '+new Date(result.observedAt).toISOString()+(result.lastPageAt?' · last page '+new Date(result.lastPageAt).toISOString():''));
+  els['compare-link'].href = result.refs ? pinnedWebUrl(upstream,fork,result.refs) : compareWebUrl(upstream, fork);
   text(els['commits-count'], comparison.commits.length + ' of ' + numbers.format(comparison.totalCommits) + ' reported');
   const list = document.createDocumentFragment();
   if (!comparison.commits.length) list.append(element('li', 'No commits on the returned comparison page.'));
@@ -334,8 +359,98 @@ function renderComparison(result) {
     list.append(li);
   }
   els['commit-list'].replaceChildren(list);
+  text(els['commit-scope'],result.refs?'Pinned comparison: up to '+(MAX_COMPARE_PAGES*20)+' commits across explicit pages, oldest first. Provider totals are authoritative.':
+    'Up to 20 commits from the first API page, oldest first. GitHub provides the authoritative counts.');
+  els['compare-more'].hidden = !comparison.nextPage;
+  els['compare-more'].disabled = false;
+  text(els['compare-page-status'],result.refs?(comparison.complete?'All reported commits returned.':
+    comparison.nextPage?'More reported commits; load explicitly.':comparison.capped?'Reached the five-page cap.':'Partial page: pagination stopped.'):'Pin both refs to load further pages.');
+  const files=result.files;
+  text(els['file-count'],files ? files.files.length+' shown / '+files.returned+' returned' : 'Unavailable');
+  text(els['file-scope'],files ? 'First-page changed-file preview only; GitHub may omit additional files. No exhaustive file total.' :
+    'No usable changed-file preview returned.');
+  const fileList=document.createDocumentFragment();
+  if(files)for(const file of files.files){
+    const li=element('li');
+    li.append(element('p',file.filename),element('small',file.status+' · +'+file.additions+' / −'+file.deletions));
+    fileList.append(li);
+  }
+  els['compare-files'].replaceChildren(fileList);
   els['compare-result'].hidden = false;
 }
+function refsChanged() {
+  for(const side of ['base','head']){
+    const input=els[side+'-ref'], kind=els[side+'-kind'].value;
+    input.disabled=kind==='default';
+    if(input.disabled)input.value='';
+  }
+  state.compareController?.abort();
+  state.compareGeneration += 1;
+  state.comparison = null;
+  state.compareLoading = false;
+  els['compare-panel'].setAttribute('aria-busy','false');
+  els['compare-result'].hidden=true;
+  els['compare-placeholder'].hidden=false;
+  els['compare-more'].hidden=true;
+  els['compare-link'].removeAttribute('href');
+  setError(els['compare-error']);
+  setError(els['compare-page-error']);
+  text(els['compare-status'],'Refs changed. Compare a selected fork explicitly.');
+}
+async function loadComparisonPage() {
+  const previous=state.comparison;
+  if(!previous?.comparison.nextPage||state.compareLoading)return;
+  const generation=state.generation, compareGeneration=state.compareGeneration;
+  state.compareLoading=true;
+  els['compare-more'].disabled=true;
+  setError(els['compare-page-error']);
+  els['compare-panel'].setAttribute('aria-busy','true');
+  text(els['compare-page-status'],'Loading next pinned page…');
+  try{
+    const result=await client.nextComparison(previous,state.compareController.signal);
+    if(!isCurrent(state.generation,generation,state.compareGeneration,compareGeneration))return;
+    state.comparison=result;
+    state.upstream=result.upstream;
+    updateRate(result.rate);
+    renderRepo();
+    renderComparison(result);
+  }catch(error){
+    if(isCurrent(state.generation,generation,state.compareGeneration,compareGeneration)){
+      handleError(error,els['compare-page-error']);
+      if(error instanceof DataError){
+        state.comparison={...previous,pageBlocked:true,comparison:{...previous.comparison,nextPage:null}};
+        els['compare-more'].hidden=true;
+        text(els['compare-page-status'],'Previous verified pages retained; pagination blocked. Recompare to continue.');
+      }else text(els['compare-page-status'],'Previous verified pages retained; retry manually.');
+    }
+  }finally{
+    if(isCurrent(state.generation,generation,state.compareGeneration,compareGeneration)){
+      state.compareLoading=false;
+      els['compare-more'].disabled=false;
+      els['compare-panel'].setAttribute('aria-busy','false');
+    }
+  }
+}
+function saveComparison(format){
+  const result=state.comparison;
+  if(!result)return;
+  const content=comparisonExport(result,format);
+  const url=URL.createObjectURL(new Blob([content],{type:format==='json'?'application/json':'text/markdown'}));
+  const link=document.createElement('a');
+  link.href=url;link.download='forklens-comparison.'+format;
+  link.click();
+  // Allow the browser to start the local download before revoking.
+  setTimeout(()=>URL.revokeObjectURL(url),0);
+}
+els['base-kind'].addEventListener('change',refsChanged);
+els['head-kind'].addEventListener('change',refsChanged);
+els['base-ref'].addEventListener('input',refsChanged);
+els['head-ref'].addEventListener('input',refsChanged);
+els['pin-defaults'].addEventListener('change',refsChanged);
+els['compare-again'].addEventListener('click',()=>{if(state.selected)selectFork(state.selected);});
+els['compare-more'].addEventListener('click',loadComparisonPage);
+els['export-md'].addEventListener('click',()=>saveComparison('md'));
+els['export-json'].addEventListener('click',()=>saveComparison('json'));
 els['repo-form'].addEventListener('submit', explore);
 els.example.addEventListener('click', () => {
   clearShare();

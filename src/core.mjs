@@ -94,6 +94,125 @@ export function commitWebUrl(ref, sha) {
   if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(sha)) throw new DataError('Invalid commit identity.');
   return repositoryUrl(ref) + '/commit/' + sha;
 }
+export const MAX_COMPARE_PAGES = 5;
+export const FILE_PREVIEW_LIMIT = 30;
+const FULL_SHA = /^[0-9a-f]{40}$/i;
+
+// Select kind explicitly; do not interpret a branch that resembles a SHA.
+export function refChoice(kind, value) {
+  if (kind === 'default' && value === '') return Object.freeze({kind,value});
+  if (kind === 'branch' && validBranch(value)) return Object.freeze({kind,value});
+  if (kind === 'sha' && typeof value === 'string' && FULL_SHA.test(value))
+    return Object.freeze({kind,value:value.toLowerCase()});
+  throw new InputError('Choose a valid branch or a complete 40-character commit SHA.');
+}
+export function refResolutionUrl(repo, choice) {
+  const checked = refChoice(choice.kind, choice.value);
+  const value = checked.kind === 'default' ? repo.defaultBranch : checked.value;
+  if (checked.kind !== 'sha' && !validBranch(value)) throw new DataError('Branch is not usable.');
+  return apiRepositoryUrl(repo.ref) + (checked.kind === 'sha' ? '/git/commits/' : '/branches/') + encodeURIComponent(value);
+}
+export function resolvedRef(repo, choice, data) {
+  const checked = refChoice(choice.kind,choice.value);
+  const name = checked.kind === 'default' ? repo.defaultBranch : checked.value;
+  const sha = checked.kind === 'sha' ? data?.sha : data?.commit?.sha;
+  if (typeof sha !== 'string' || !FULL_SHA.test(sha) ||
+      (checked.kind === 'sha' ? sha.toLowerCase() !== name : data?.name !== name))
+    throw new DataError('GitHub returned a different branch or commit identity.');
+  return Object.freeze({repoId:repo.id,repoName:repo.ref.fullName,kind:checked.kind,name,sha:sha.toLowerCase()});
+}
+function pinnedPath(upstream,fork,refs) {
+  if (!directFork(upstream,fork) || refs.base.repoId !== upstream.id || refs.head.repoId !== fork.id ||
+      refs.base.repoName.toLowerCase() !== upstream.ref.fullName.toLowerCase() ||
+      refs.head.repoName.toLowerCase() !== fork.ref.fullName.toLowerCase() ||
+      typeof refs.base.sha !== 'string' || typeof refs.head.sha !== 'string' ||
+      !FULL_SHA.test(refs.base.sha) || !FULL_SHA.test(refs.head.sha))
+    throw new DataError('Pinned comparison identity changed.');
+  return '/compare/'+encodeURIComponent(upstream.ref.owner+':'+refs.base.sha)+'...'+encodeURIComponent(fork.ref.owner+':'+refs.head.sha);
+}
+export function pinnedApiUrl(upstream,fork,refs,page) {
+  if (!Number.isInteger(page)||page<1||page>MAX_COMPARE_PAGES) throw new InputError('Comparison page limit exceeded.');
+  return apiRepositoryUrl(upstream.ref)+pinnedPath(upstream,fork,refs)+'?per_page='+COMMIT_PAGE_SIZE+'&page='+page;
+}
+export function pinnedWebUrl(upstream,fork,refs) {
+  return repositoryUrl(upstream.ref)+pinnedPath(upstream,fork,refs);
+}
+
+// The provider only reports changed files on its first comparison page;
+// this is a bounded preview, not an authoritative changed-file total.
+export function changedFilePreview(data) {
+  if (!Array.isArray(data) || data.length > 300) return null;
+  const paths = new Set();
+  const files = [];
+  for (const item of data) {
+    if (!item || typeof item.filename !== 'string' || !item.filename || item.filename.length > 300 ||
+        paths.has(item.filename) || !['added','removed','modified','renamed','copied','changed','unchanged'].includes(item.status) ||
+        !natural(item.additions) || !natural(item.deletions)) return null;
+    paths.add(item.filename);
+    if (files.length < FILE_PREVIEW_LIMIT) files.push(Object.freeze({
+      filename:item.filename,status:item.status,additions:item.additions,deletions:item.deletions
+    }));
+  }
+  return Object.freeze({returned:data.length,files:Object.freeze(files)});
+}
+
+// Immutable refs plus unchanged provider counts and a complete page
+// boundary are needed before offering another page. No Link is followed.
+export function pinnedPage(data, refs, page, previous = null) {
+  const incoming = normalizeComparison(data);
+  if ((refs.base.sha===refs.head.sha)!==(incoming.status==='identical') ||
+      incoming.commits.some(commit=>!FULL_SHA.test(commit.sha)))
+    throw new DataError('Pinned SHA comparison status or commit identity is inconsistent.');
+  if (typeof data.base_commit?.sha !== 'string' || data.base_commit.sha.toLowerCase() !== refs.base.sha ||
+      !Number.isInteger(page) || page<1 || page>MAX_COMPARE_PAGES ||
+      (page===1 ? previous!==null : !previous || previous.nextPage!==page ||
+        previous.baseSha!==refs.base.sha || previous.headSha!==refs.head.sha))
+    throw new DataError('Pinned comparison page identity or sequence mismatch.');
+  if (previous && (previous.status!==incoming.status || previous.ahead!==incoming.ahead ||
+      previous.behind!==incoming.behind || previous.totalCommits!==incoming.totalCommits))
+    throw new DataError('Pinned comparison counts changed.');
+  const prior = previous?.commits || [];
+  const expected = Math.min(COMMIT_PAGE_SIZE,incoming.totalCommits-prior.length);
+  if (incoming.commits.length > expected || (previous && incoming.commits.length !== expected))
+    throw new DataError('Pinned comparison page size changed.');
+  const seen = new Set(prior.map(commit=>commit.sha.toLowerCase()));
+  if(incoming.commits.some(commit=>seen.has(commit.sha.toLowerCase()))) throw new DataError('Repeated commit across comparison pages.');
+  const commits = Object.freeze([...prior,...incoming.commits]);
+  const complete=commits.length===incoming.totalCommits;
+  // BASE..HEAD is ahead-only, oldest first: BASE is excluded and HEAD
+  // cannot occur until the final item of a complete nonempty comparison.
+  if(commits.some(commit=>commit.sha.toLowerCase()===refs.base.sha))
+    throw new DataError('Pinned base appears in ahead-only commits.');
+  if(commits.some((commit,index)=>commit.sha.toLowerCase()===refs.head.sha&&(!complete||index!==commits.length-1)))
+    throw new DataError('Pinned head appears before the complete final commit.');
+  if(complete&&incoming.ahead>0&&commits.at(-1).sha.toLowerCase()!==refs.head.sha)
+    throw new DataError('Complete comparison does not end at the pinned head.');
+  return Object.freeze({...incoming,commits,page,complete,baseSha:refs.base.sha,headSha:refs.head.sha,
+    nextPage:!complete&&incoming.commits.length===expected&&page<MAX_COMPARE_PAGES?page+1:null,
+    capped:!complete&&page===MAX_COMPARE_PAGES});
+}
+
+export function comparisonExport(result, format) {
+  if (!['json','md'].includes(format)) throw new InputError('Unknown export format.');
+  const c=result.comparison, refs=result.refs;
+  const report={
+    observedAt:new Date(result.observedAt).toISOString(),
+    lastPageAt:new Date(result.lastPageAt??result.observedAt).toISOString(),
+    base:{repository:result.upstream.ref.fullName,id:result.upstream.id,kind:refs?.base.kind??'default',ref:refs?.base.name??result.upstream.defaultBranch,sha:refs?.base.sha??null},
+    head:{repository:result.fork.ref.fullName,id:result.fork.id,kind:refs?.head.kind??'default',ref:refs?.head.name??result.fork.defaultBranch,sha:refs?.head.sha??null},
+    status:c.status,ahead:c.ahead,behind:c.behind,totalCommits:c.totalCommits,
+    commitPreview:{loaded:c.commits.length,limit:refs?MAX_COMPARE_PAGES*COMMIT_PAGE_SIZE:COMMIT_PAGE_SIZE,
+      completeWithinReportedTotal:refs?c.complete:c.commits.length===c.totalCommits,pinned:Boolean(refs),
+      pages:c.page??1,paginationBlocked:Boolean(result.pageBlocked),
+      commits:c.commits.map(x=>({sha:x.sha,subject:x.subject,author:x.author,date:x.date}))},
+    files:result.files===null?null:{returned:result.files.returned,limit:FILE_PREVIEW_LIMIT,
+      exhaustive:false,preview:result.files.files},
+    limits:'Public observed comparison only; no full history or file census guarantee.'
+  };
+  const json=JSON.stringify(report,null,2).replace(/[\u2028\u2029]/g,char=>'\\u'+char.charCodeAt(0).toString(16));
+  return format==='json'?json+'\n':'# ForkLens comparison\n\nObserved public data (bounded; values quoted as JSON).\n\n'+json.split('\n').map(line=>'    '+line).join('\n')+'\n';
+}
+
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const natural = value => Number.isSafeInteger(value) && value >= 0;
 const safeText = (value, max) => typeof value === 'string' ? value.slice(0, max) : '';
@@ -241,7 +360,7 @@ export function activitySignal(fork, now) {
   return pushSignal(fork,now);
 }
 
-export function comparisonObservation(upstream, fork, comparison, at) {
+export function comparisonObservation(upstream, fork, comparison, at, refs = null) {
   if (!Number.isFinite(at) || !directFork(upstream, fork) ||
       !Array.isArray(comparison.commits) || comparison.commits.length > COMMIT_PAGE_SIZE ||
       !natural(comparison.ahead) || !natural(comparison.behind) ||
@@ -251,8 +370,8 @@ export function comparisonObservation(upstream, fork, comparison, at) {
     throw new DataError('Comparison observation is not usable.');
   }
   return Object.freeze({
-    forkId: fork.id, forkName: fork.ref.fullName, baseBranch: upstream.defaultBranch,
-    headBranch: fork.defaultBranch, ahead: comparison.ahead, behind: comparison.behind, at,
+    forkId: fork.id, forkName: fork.ref.fullName, baseBranch: refs ? refs.base.name + ' @ ' + refs.base.sha.slice(0,7) : upstream.defaultBranch,
+    headBranch: refs ? refs.head.name + ' @ ' + refs.head.sha.slice(0,7) : fork.defaultBranch, ahead: comparison.ahead, behind: comparison.behind, at,
     subjects: Object.freeze(comparison.commits.map(commit => commit.subject).filter(subject => subject !== null))
   });
 }

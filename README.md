@@ -54,16 +54,26 @@ remain unverified. See [the 0.2 receipt](verification/ROADMAP-02.md).
 - Choose a fork to compare. ForkLens refetches both repositories, verifies
   their numeric IDs, the parent repository's matching numeric ID and canonical
   name, and uses the actual
-  GitHub default branch names. GitHub's comparison supplies ahead/behind,
+  GitHub default branch names by default. Open **Precise comparison** in the
+  comparison panel to select an explicit branch or full 40-character commit
+  SHA on either side, or pin both default branches. Both verified refs then
+  resolve to immutable SHAs. GitHub's comparison supplies ahead/behind,
   status and total commit counts; the first page shows up to 20 commits.
+  Only a pinned comparison can explicitly load additional pages (up to five
+  pages / 100 commits, each page rechecks repository identity and lineage).
   Contradictory counts or an incomplete direct-lineage identity refuse rather
   than display a misleading comparison.
 - Compare a fork explicitly to retain its latest successful observed ahead/behind
-  counts, branches, observation time and available bounded subjects for this
+  counts, refs, observation time and available bounded first-page subjects for this
   exploration. Search observed commit subjects locally, across only those
   returned first pages (up to 20 subjects, first 300 UTF-16 code units each).
   Missing subjects, unreturned history and uncompared forks are not searched.
   The inspected count is visible; search and filters make no API requests.
+- View up to 30 changed-file records from the comparison's returned first
+  page; no exhaustive file total or patch contents. Export the selected
+  observed comparison, exact refs, timestamps, loaded commits, limited files
+  and partial-result labels as local Markdown or JSON. Exports are user-click
+  downloads, with no remote request.
 - Open the corresponding repositories, compare page, or commit on GitHub.
   No automatic fork, sync, merge, issue comment, push, or other write action.
 
@@ -82,6 +92,13 @@ public repository information when you choose to explore or compare.
   rate information; no automatic retries. Large fork networks are intentionally
   partial and may change while browsing. Loaded-only filtering is not a
   complete network census or an estimate of all active forks.
+- Default comparison retains three explicit GETs. Precise comparison uses
+  five (two metadata checks, two ref resolutions, one comparison); every
+  additional explicit page uses three, up to 17 GETs for one pinned five-page
+  comparison, excluding the original exploration or user-driven retries.
+  Unavailable or inconsistent pages refuse instead of guessing or following
+  supplied next URLs. A pinned ref remains the chosen immutable snapshot even
+  if its branch moves.
 - A comparison is a snapshot of GitHub's branch/ref resolution at request
   time; a branch can move immediately afterward. ForkLens does not infer
   mergeability, commit safety, freshness of each data source, or compatibility.

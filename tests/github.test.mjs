@@ -106,3 +106,82 @@ test('main/fork-main defaults remain distinct and inconsistent provider totals r
   await assert.rejects(bad.client.compare(upstream,target),/inconsistent comparison counts/);
   assert.equal(bad.calls.length,3);
 });
+
+const baseSha='a'.repeat(40), headSha='c'.repeat(40);
+const choices={base:{kind:'branch',value:'release/v2'},head:{kind:'sha',value:headSha}};
+function precisePage(total,from,count,last=false) {
+  const entries=Array.from({length:count},(_,i)=>({
+    sha:last&&i===count-1?headSha:(from+i).toString(16).padStart(40,'0'),commit:{message:'Known '+(from+i)}
+  }));
+  return {status:'ahead',ahead_by:total,behind_by:0,total_commits:total,base_commit:{sha:baseSha},commits:entries};
+}
+function exactInitial(first=precisePage(25,1,20)){
+  return [json(repository('acme/widgets')),json(fork('forker/widgets')),
+    json({name:'release/v2',commit:{sha:baseSha}}),json({sha:headSha}),json(first)];
+}
+test('precise compare uses exact branch and SHA resolution, then immutable page with fresh lineage',async()=>{
+  const mock=fake([...exactInitial(),json(repository('acme/widgets',{default_branch:'moved'})),
+    json(fork('forker/widgets',{default_branch:'moved'})),json(precisePage(25,21,5,true))]);
+  const first=await mock.client.comparePrecise(upstream,target,choices);
+  assert.equal(first.comparison.nextPage,2);
+  const next=await mock.client.nextComparison(first);
+  assert.equal(next.comparison.commits.length,25);
+  assert.equal(next.comparison.complete,true);
+  assert.equal(next.refs.base.sha,baseSha);
+  assert.equal(next.refs.head.sha,headSha);
+  assert.equal(mock.calls.length,8);
+  mock.calls.forEach(assertGet);
+  assert.deepEqual(mock.calls.map(x=>x.url),[
+    'https://api.github.com/repos/acme/widgets','https://api.github.com/repos/forker/widgets',
+    'https://api.github.com/repos/acme/widgets/branches/release%2Fv2',
+    'https://api.github.com/repos/forker/widgets/git/commits/'+headSha,
+    'https://api.github.com/repos/acme/widgets/compare/acme%3A'+baseSha+'...forker%3A'+headSha+'?per_page=20&page=1',
+    'https://api.github.com/repos/acme/widgets','https://api.github.com/repos/forker/widgets',
+    'https://api.github.com/repos/acme/widgets/compare/acme%3A'+baseSha+'...forker%3A'+headSha+'?per_page=20&page=2'
+  ]);
+});
+test('precise resolution and next page refuse mismatched identity or contradictory counts without extra calls',async()=>{
+  for(const [responses,expected] of [
+    [[json(repository('acme/widgets')),json(fork('forker/widgets')),json({name:'other',commit:{sha:baseSha}})],3],
+    [[json(repository('acme/widgets')),json(fork('forker/widgets')),json({name:'release/v2',commit:{sha:baseSha}}),json({sha:'f'.repeat(40)})],4]
+  ]){
+    const mock=fake(responses);
+    await assert.rejects(mock.client.comparePrecise(upstream,target,choices),DataError);
+    assert.equal(mock.calls.length,expected);
+  }
+  const first=await fake(exactInitial()).client.comparePrecise(upstream,target,choices);
+  for(const [responses,expected] of [
+    [[json(repository('acme/widgets')),json(fork('forker/widgets',{id:99}))],2],
+    [[json(repository('acme/widgets')),json(fork('forker/widgets')),json(precisePage(26,21,5,true))],3]
+  ]){
+    const mock=fake(responses);
+    await assert.rejects(mock.client.nextComparison(first),DataError);
+    assert.equal(mock.calls.length,expected);
+    assert.equal(first.comparison.commits.length,20);
+  }
+});
+
+test('already-aborted precise operation starts zero GETs',async()=>{
+  const mock=fake([]);
+  const controller=new AbortController();
+  controller.abort();
+  await assert.rejects(mock.client.comparePrecise(upstream,target,choices,controller.signal),error=>error.name==='AbortError');
+  assert.equal(mock.calls.length,0);
+});
+
+test('pinned immutable endpoints refuse premature HEAD or ahead-list BASE before any result is admitted',async()=>{
+  for(const [index,sha] of [[0,headSha],[19,headSha],[0,baseSha]]){
+    const first=precisePage(25,1,20);
+    first.commits[index].sha=sha;
+    const mock=fake(exactInitial(first));
+    await assert.rejects(mock.client.comparePrecise(upstream,target,choices),DataError);
+    assert.equal(mock.calls.length,5);
+  }
+  const first=await fake(exactInitial()).client.comparePrecise(upstream,target,choices);
+  const invalid=precisePage(25,21,5,true);
+  invalid.commits[0].sha=baseSha;
+  const mock=fake([json(repository('acme/widgets')),json(fork('forker/widgets')),json(invalid)]);
+  await assert.rejects(mock.client.nextComparison(first),DataError);
+  assert.equal(mock.calls.length,3);
+  assert.equal(first.comparison.commits.length,20);
+});
