@@ -1,2 +1,80 @@
-# forklens
-Explore public GitHub forks and compare them with their upstream repository.
+# ForkLens (altsun/forklens)
+
+Find the public GitHub forks worth exploring. ForkLens is a small, dependency-free,
+read-only browser application for discovering repository forks and comparing
+their current default branches.
+
+## Run locally
+
+Requirements: Node.js 22 or later. No package installation, token, account
+connection, backend, telemetry, or API billing is required.
+
+    npm start
+
+Open http://127.0.0.1:4173/ and enter a public repository as owner/repository or
+a canonical HTTPS GitHub repository URL (a clone suffix is also accepted).
+The local server only listens on loopback and serves a literal static asset
+allowlist. Stop it with Ctrl+C. Use npm start -- --port 4174 for a different
+local port.
+
+## What it does
+
+- Verify public repository identity and show stars, reported forks, and default branch.
+- Browse fork pages ordered by GitHub's stargazer sort, then filter and sort the
+  **loaded** results by name, language, description, stars, forks, update or push time.
+- Load each additional page explicitly. Up to five pages of 100 API entries
+  are allowed per exploration; duplicate IDs/names and invalid entries are
+  not silently counted as independent forks.
+- Choose a fork to compare. ForkLens refetches both repositories, verifies
+  their numeric IDs, the parent repository's matching numeric ID and canonical
+  name, and uses the actual
+  GitHub default branch names. GitHub's comparison supplies ahead/behind,
+  status and total commit counts; the first page shows up to 20 commits.
+  Contradictory counts or an incomplete direct-lineage identity refuse rather
+  than display a misleading comparison.
+- Open the corresponding repositories, compare page, or commit on GitHub.
+  No automatic fork, sync, merge, issue comment, push, or other write action.
+
+ForkLens deliberately makes public, unauthenticated GET requests to
+api.github.com only. The browser may perform a CORS preflight. It never follows
+response-supplied links or redirects or sends credentials; all links are
+constructed from validated repository/ref identities. No storage, cookies,
+analytics, external images or API token input. GitHub receives the requested
+public repository information when you choose to explore or compare.
+
+## Boundaries and known limitations
+
+- Public-only by design; no authenticated or private repository support.
+- GitHub imposes unauthenticated request limits (normally 60 per hour per
+  originating IP, shared with other clients). ForkLens shows the available
+  rate information; no automatic retries. Large fork networks are intentionally
+  partial and may change while browsing. Loaded-only filtering is not a
+  complete network census or an estimate of all active forks.
+- A comparison is a snapshot of GitHub's branch/ref resolution at request
+  time; a branch can move immediately afterward. ForkLens does not infer
+  mergeability, commit safety, freshness of each data source, or compatibility.
+  It does not compare unrelated or unverifiable fork lineages.
+- Repository redirects/renames are not followed: enter the current canonical
+  identity if GitHub moves a repository. Unusual or unrecognized names/refs,
+  inconsistent API responses or bodies over 5 MB fail closed.
+- This is a local static app, not a deployed service. Live GitHub API results,
+  real rate-limit behavior and hosted availability are not part of the
+  synthetic acceptance receipt.
+
+## Verification
+
+    npm test
+    npm run verify
+
+See [verification/README.md](verification/README.md) for the L3 specification,
+independent oracle, bounded controls, targeted source mutations, real
+local HTTP/browser smoke, reproducible commands, and limitations. The
+shared governance references and local project rules are in [AGENTS.md](AGENTS.md).
+
+Primary interface references:
+
+- [GitHub REST API: List forks](https://docs.github.com/rest/repos/forks#list-forks)
+- [GitHub REST API: Compare two commits](https://docs.github.com/rest/commits/commits#compare-two-commits)
+- [GitHub REST API: Rate limits](https://docs.github.com/rest/using-the-rest-api/rate-limits-for-the-rest-api)
+
+Released under the [MIT License](LICENSE).

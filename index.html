@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://api.github.com; img-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>ForkLens — Find the forks worth exploring</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="shell header">
+    <a class="brand" href="./" aria-label="ForkLens home">
+      <svg aria-hidden="true" width="40" height="40" viewBox="0 0 40 40" fill="none">
+        <rect width="40" height="40" rx="12" fill="currentColor"/>
+        <path d="M13 11v17m14-17v5c0 5-4 8-9 8h-5" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+        <circle cx="13" cy="10" r="3.3" fill="#fff"/><circle cx="27" cy="10" r="3.3" fill="#fff"/><circle cx="13" cy="30" r="3.3" fill="#fff"/>
+      </svg>
+      <span>Fork<span class="brand-accent">Lens</span></span>
+    </a>
+    <div class="header-meta"><span class="chip"><span class="status-dot"></span> Read-only</span><a href="https://github.com/altsun/forklens" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div>
+  </header>
+  <main class="shell" id="main">
+    <section class="hero">
+      <div class="eyebrow">A clearer view of the fork network</div>
+      <h1>Find the forks worth<br class="wide-break"> exploring<span>.</span></h1>
+      <p class="lead">Browse public GitHub forks, spot active alternatives and compare their default branches — without changing any repository.</p>
+      <form id="repo-form" class="search-card">
+        <label for="repository">GitHub repository</label>
+        <div class="search-row">
+          <input id="repository" name="repository" type="text" placeholder="owner/repository or GitHub URL" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="256" required>
+          <button id="search" class="primary" type="submit">Explore forks <span aria-hidden="true">→</span></button>
+        </div>
+        <div class="search-foot"><button type="button" id="example" class="text-button">Try an example</button><span>No token needed · Public repositories only</span></div>
+      </form>
+      <p id="search-status" class="status-line" role="status" aria-live="polite"></p>
+      <p id="search-error" class="error-box" role="alert" hidden></p>
+    </section>
+
+    <section id="workspace" class="workspace" hidden aria-label="Repository exploration">
+      <div class="repo-overview panel">
+        <div>
+          <div class="eyebrow">Upstream repository</div>
+          <h2><a id="repo-link" target="_blank" rel="noopener noreferrer"></a></h2>
+          <p id="repo-description" class="muted"></p>
+        </div>
+        <div class="overview-metrics">
+          <div class="metric"><span>Stars</span><strong id="upstream-stars">—</strong></div>
+          <div class="metric"><span>Reported forks</span><strong id="upstream-forks">—</strong></div>
+          <div class="metric"><span>Default branch</span><strong id="upstream-branch">—</strong></div>
+        </div>
+      </div>
+      <div class="workspace-grid">
+        <section class="panel forks-panel" aria-labelledby="forks-title">
+          <div class="section-heading">
+            <div><div class="eyebrow">Discover</div><h2 id="forks-title">Forks</h2></div>
+            <span id="loaded-count" class="count-badge">0 loaded</span>
+          </div>
+          <div class="filters">
+            <div class="field"><label for="filter">Filter loaded forks</label><input id="filter" type="search" placeholder="Owner, language, description…"></div>
+            <div class="field"><label for="sort">Sort by</label><select id="sort"><option value="stars">Most stars</option><option value="pushed">Latest push</option><option value="updated">Recently updated</option><option value="forks">Most forks</option><option value="name">Name</option></select></div>
+          </div>
+          <label class="checkbox"><input type="checkbox" id="active-only"> Hide archived forks</label>
+          <p id="fork-status" class="muted compact" aria-live="polite"></p>
+          <p id="fork-error" class="error-box" role="alert" hidden></p>
+          <ul id="fork-list" class="fork-list" aria-label="Loaded forks"></ul>
+          <div id="fork-empty" class="empty-card" hidden>No forks match these filters.</div>
+          <div class="pagination">
+            <button id="load-more" class="secondary" type="button" hidden>Load next page</button>
+            <span id="page-status" class="muted compact"></span>
+          </div>
+        </section>
+
+        <section class="panel compare-panel" id="compare-panel" aria-labelledby="compare-title">
+          <div class="section-heading"><div><div class="eyebrow">Inspect</div><h2 id="compare-title">Branch comparison</h2></div><span class="branch-icon" aria-hidden="true">⇄</span></div>
+          <div id="compare-placeholder" class="compare-placeholder">
+            <div class="compare-illustration" aria-hidden="true"><span>●</span><span>—</span><span>●</span><span>—</span><span>●</span><br><span class="fork-line">└────●──●</span></div>
+            <h3>Pick a fork to compare</h3>
+            <p>See how many commits it is ahead or behind the upstream's current default branch.</p>
+          </div>
+          <p id="compare-status" class="status-line" role="status" aria-live="polite"></p>
+          <p id="compare-error" class="error-box" role="alert" hidden></p>
+          <div id="compare-result" hidden>
+            <div class="branch-pair">
+              <div><span>Base · upstream</span><strong id="base-name"></strong><code id="base-branch"></code></div>
+              <div><span>Head · fork</span><strong id="head-name"></strong><code id="head-branch"></code></div>
+            </div>
+            <p id="compare-state" class="compare-state"></p>
+            <div class="compare-metrics">
+              <div class="metric ahead"><span>Fork ahead</span><strong id="ahead">—</strong></div>
+              <div class="metric behind"><span>Fork behind</span><strong id="behind">—</strong></div>
+            </div>
+            <a id="compare-link" class="secondary wide-button" target="_blank" rel="noopener noreferrer">Open comparison on GitHub ↗</a>
+            <h3 class="commits-title">Commits <span id="commits-count" class="muted compact"></span></h3>
+            <p class="muted compact">Up to 20 commits from the first API page, oldest first. GitHub provides the authoritative counts.</p>
+            <ul id="commit-list" class="commit-list"></ul>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+  <footer class="shell footer">
+    <span>ForkLens · Open-source, client-side &amp; read-only</span>
+    <span id="rate-status" aria-live="polite">GitHub public API · unauthenticated limits apply</span>
+  </footer>
+  <script type="module" src="./src/app.mjs"></script>
+</body>
+</html>
