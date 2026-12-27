@@ -95,6 +95,16 @@ for conflict preview, and has no real-repository integration authority.
 See [the reviver prototype](prototypes/reviver/README.md) and
 [verification receipt](verification/ROADMAP-05.md).
 
+## Local audit artifact prototype (0.6 preparation)
+
+A separate offline Node converter derives a privacy-minimized
+forklens.audit.v1 JSON record from a selected pinned 0.4 export and the
+reproducible 0.5 HOLD plan. Inspect schema alone or explicitly verify the
+source/plan binding. Output is stdout only and always HOLD; no Agent Ops
+installation, telemetry, upload, dashboard integration, provider call or
+automation. See [the audit prototype](prototypes/audit/README.md) and
+[verification receipt](verification/ROADMAP-06.md).
+
 ## Boundaries and known limitations
 
 - Public-only by design; no authenticated or private repository support.
