@@ -2,6 +2,8 @@
 import argparse
 from importlib.util import spec_from_file_location, module_from_spec
 import json
+import hashlib
+import tempfile
 from pathlib import Path
 import subprocess
 from urllib.parse import urlsplit, unquote, parse_qs
@@ -93,6 +95,7 @@ def main():
                 "--disable-background-networking","--disable-component-update","--disable-default-apps",
                 "--no-first-run","--disable-sync"])
             context=browser.new_context(viewport={"width":1280,"height":900},accept_downloads=True)
+            context.add_init_script("""(()=>{const native=crypto.subtle.digest.bind(crypto.subtle);crypto.subtle.digest=async(...args)=>{const bytes=await native(...args);if(window.holdHandoffDigest)await new Promise(resolve=>window.releaseHandoffDigest=resolve);return bytes;};})()""")
             context.route("**/*",dispatch)
             page=context.new_page()
             page.on("pageerror",lambda e:errors.append(str(e)))
@@ -122,16 +125,23 @@ def main():
                 "/repos/acme/widgets/branches/release/v2","/repos/forker/widgets/git/commits/"+HEAD,
                 "/repos/acme/widgets/compare/acme:"+BASE+"...forker:"+HEAD]
             assert len(calls)==7
+            page.evaluate("window.holdHandoffDigest=true")
+            page.locator("#handoff-prepare").click();page.wait_for_function("typeof window.releaseHandoffDigest === 'function'")
+            expect(page.locator("#handoff-manifest")).to_be_disabled()
             page.get_by_role("button",name="Load next commit page").click()
             expect(page.locator("#commits-count")).to_have_text("25 of 25 reported")
             expect(page.locator("#compare-more")).to_be_hidden()
             expect(page.locator("#compare-page-status")).to_have_text("All reported commits returned.")
             assert len(calls)==10
             assert calls[-1][1]=={"per_page":["20"],"page":["2"]}
+            page.evaluate("window.holdHandoffDigest=false;window.releaseHandoffDigest();delete window.releaseHandoffDigest")
+            expect(page.locator("#handoff-status")).to_contain_text("Prepare an exact local handoff")
+            expect(page.locator("#handoff-source")).to_be_disabled()
             with page.expect_download() as downloaded:
                 page.get_by_role("button",name="Export JSON").click()
             download=downloaded.value
-            report=json.loads(Path(download.path()).read_bytes())
+            original_bytes=Path(download.path()).read_bytes()
+            report=json.loads(original_bytes)
             assert download.suggested_filename=="forklens-comparison.json"
             assert report["base"]["sha"]==BASE and report["head"]["sha"]==HEAD
             assert report["commitPreview"]["loaded"]==25 and report["commitPreview"]["completeWithinReportedTotal"]
@@ -143,6 +153,31 @@ def main():
             assert downloaded.value.suggested_filename=="forklens-comparison.md"
             assert all(line.startswith("    ") for line in markdown.splitlines()[4:])
             assert len(calls)==10
+            page.locator("#handoff-prepare").click();expect(page.locator("#handoff-status")).to_contain_text("Handoff ready")
+            with page.expect_download() as hsource:page.locator("#handoff-source").click()
+            with page.expect_download() as hmanifest:page.locator("#handoff-manifest").click()
+            source=Path(hsource.value.path()).read_bytes();manifest_bytes=Path(hmanifest.value.path()).read_bytes()
+            manifest=json.loads(manifest_bytes);digest=hashlib.sha256(source).hexdigest()
+            assert source==original_bytes and manifest=={"schema":"forklens.audit-handoff.v1","sourceDigest":digest,
+                "base":{"repository":"acme/widgets","id":1,"sha":BASE},"head":{"repository":"forker/widgets","id":2,"sha":HEAD}}
+            assert manifest_bytes==(json.dumps(manifest,indent=2)+"\n").encode("utf8")
+            assert b"Synthetic commit" not in manifest_bytes and b"<img" not in manifest_bytes
+            with tempfile.TemporaryDirectory() as temp:
+                selected=Path(temp)/"comparison.json";selected.write_bytes(source)
+                argv=["--export",str(selected.resolve()),"--digest",digest,"--base-repo","acme/widgets","--base-id","1","--base-sha",BASE,"--head-repo","forker/widgets","--head-id","2","--head-sha",HEAD]
+                audit=subprocess.run(["node","prototypes/audit/cli.mjs",*argv],cwd=ROOT,capture_output=True,check=True,timeout=15)
+                audit_json=json.loads(audit.stdout);assert audit_json["authority"]["readiness"]=="HOLD"
+                ap=Path(temp)/"audit.json";ap.write_bytes(audit.stdout)
+                verified=subprocess.run(["node","prototypes/audit/cli.mjs","--verify-audit",str(ap.resolve()),*argv],cwd=ROOT,capture_output=True,check=True,timeout=15)
+                assert json.loads(verified.stdout)["source_binding_verified"] is True
+                selected.write_bytes(source+b" ")
+                invalid=subprocess.run(["node","prototypes/audit/cli.mjs",*argv],cwd=ROOT,capture_output=True,timeout=15)
+                assert invalid.returncode!=0 and not invalid.stdout
+            assert len(calls)==10
+            page.evaluate("window.holdHandoffDigest=true")
+            page.locator("#handoff-prepare").click();expect(page.locator("#handoff-status")).to_contain_text("Preparing")
+            page.wait_for_function("typeof window.releaseHandoffDigest === 'function'")
+            expect(page.locator("#handoff-source")).to_be_disabled()
             if args.screenshot_dir:
                 page.screenshot(path=str(args.screenshot_dir/"precise-desktop.png"),full_page=True)
 
@@ -152,6 +187,8 @@ def main():
             expect(page.locator("#compare-error")).to_contain_text("Pinned head appears before")
             expect(page.locator("#compare-result")).to_be_hidden()
             assert len(calls)==15
+            page.evaluate("window.holdHandoffDigest=false;window.releaseHandoffDigest()")
+            expect(page.locator("#handoff-source")).to_be_disabled();expect(page.locator("#handoff-manifest")).to_be_disabled()
             fault="base-listed"
             page.get_by_role("button",name="Compare selected fork").click()
             expect(page.locator("#commits-count")).to_have_text("20 of 25 reported")
@@ -159,6 +196,7 @@ def main():
             expect(page.locator("#compare-page-error")).to_contain_text("Pinned base appears")
             expect(page.locator("#commits-count")).to_have_text("20 of 25 reported")
             expect(page.locator("#compare-more")).to_be_hidden()
+            expect(page.locator("#handoff-prepare")).to_be_disabled()
             assert len(calls)==23
 
             # Contradictory provider totals block subsequent paging rather than
@@ -193,7 +231,7 @@ def main():
             if args.screenshot_dir:
                 page.screenshot(path=str(args.screenshot_dir/"precise-mobile.png"),full_page=True)
             assert not external and not errors,(external,errors)
-            print(f"PASS Chrome {browser.version}: typed refs zero GET until selection; 5 precise GET, 3 pinned-page GET; exact refs and 25/25, 30/31 file preview, JSON/Markdown downloads no request, premature HEAD/base-list/count HOLD, stale page invalidation, invalid input zero GET, mobile no overflow. {len(calls)} synthetic GET, zero external page requests.")
+            print(f"PASS Chrome {browser.version}: typed refs zero GET until selection; 5 precise GET, 3 pinned-page GET; exact refs and 25/25, 30/31 file preview, JSON/Markdown and exact audit handoff downloads no request, actual CLI HOLD roundtrip/tamper refusal and stale digest invalidation, premature HEAD/base-list/count HOLD, stale page invalidation, invalid input zero GET, mobile no overflow. {len(calls)} synthetic GET, zero external page requests.")
             context.close()
             browser.close()
     finally:

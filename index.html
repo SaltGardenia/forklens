@@ -142,6 +142,10 @@
             <h3 class="commits-title">Changed files <span id="file-count" class="muted compact"></span></h3>
             <p id="file-scope" class="muted compact"></p><ul id="compare-files" class="commit-list"></ul>
             <div class="export-actions"><button id="export-md" type="button" class="secondary">Export Markdown</button><button id="export-json" type="button" class="secondary">Export JSON</button></div>
+            <h3 class="commits-title">Agent Ops audit handoff</h3>
+            <p class="muted compact">Local files only. Confirm both repository identities, immutable commits and SHA-256 independently before using the read-only adapter. This does not verify provider provenance or grant integration authority.</p>
+            <div class="export-actions"><button id="handoff-prepare" type="button" class="secondary" disabled>Prepare audit handoff</button><button id="handoff-source" type="button" class="secondary" disabled>Download handoff source</button><button id="handoff-manifest" type="button" class="secondary" disabled>Download handoff manifest</button></div>
+            <p id="handoff-status" class="muted compact" role="status" aria-live="polite">Pin a comparison with additional commits first.</p>
           </div>
         </section>
       </div>

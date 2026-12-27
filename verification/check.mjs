@@ -224,3 +224,5 @@ await import('./network-check.mjs');
 await import('./scale-locator-check.mjs');
 
 await import('./rate-check.mjs');
+
+await import("./handoff-check.mjs");

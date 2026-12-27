@@ -96,3 +96,5 @@ h2 { font-size:25px; letter-spacing:-.04em; margin:3px 0 0; line-height:1.2; }h2
 @media(max-width:850px) { .workspace-grid { grid-template-columns:1fr; }.compare-panel { position:static; }.repo-overview { flex-direction:column; align-items:stretch; }.overview-metrics { flex-wrap:wrap; } }
 @media(max-width:520px) { .shell { width:calc(100% - 28px); }.header { padding:16px 0; }.brand { font-size:21px; }.brand svg{ width:34px; height:34px; }.header-meta { gap:8px; font-size:12px; }.chip { padding:4px 7px; }.hero { padding:30px 0 28px; }.wide-break { display:none; }.search-row { flex-direction:column; }.search-foot { align-items:flex-start; flex-direction:column; gap:4px; }.search-card,.panel { padding:15px; }.filters { grid-template-columns:1fr; }.fork-card { flex-direction:column; }.compare-button { align-self:flex-end; }.footer { flex-direction:column; gap:6px; }.overview-metrics { gap:15px; } }
 @media (prefers-reduced-motion: reduce) { *,*::before,*::after { scroll-behavior:auto !important; } }
+
+#handoff-status { overflow-wrap: anywhere; }

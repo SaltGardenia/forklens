@@ -1,6 +1,6 @@
 import { parseRepository, repositoryUrl, compareWebUrl, commitWebUrl, mergeForks,
   createForkProjection, activitySignal, comparisonObservation, observedComparison, RECENT_DAYS,
-  isCurrent, MAX_PAGES, PAGE_SIZE, NETWORK_BATCH_PAGES, networkDecision, classifyForkLocator, sameForkIdentity, forkIdentityConflict, repositoryFromFragment, repositoryShareUrl, refChoice, pinnedWebUrl, comparisonExport, MAX_COMPARE_PAGES, DataError } from './core.mjs';
+  isCurrent, MAX_PAGES, PAGE_SIZE, NETWORK_BATCH_PAGES, networkDecision, classifyForkLocator, sameForkIdentity, forkIdentityConflict, repositoryFromFragment, repositoryShareUrl, refChoice, pinnedWebUrl, comparisonExport, MAX_COMPARE_PAGES, DataError, auditHandoffEligible, buildAuditHandoff } from './core.mjs';
 import { createGitHubClient, LineageConflictError, rateDecision } from './github.mjs';
 
 const $ = id => document.getElementById(id);
@@ -12,7 +12,8 @@ const els = Object.fromEntries([
   'compare-result','compare-cancel','base-name','base-branch','head-name','head-branch','compare-state','ahead','behind',
   'compare-link','commits-count','commit-list','rate-status','base-kind','head-kind','base-ref','head-ref',
   'pin-defaults','compare-again','compare-more','compare-page-status','compare-page-error','commit-scope',
-  'compare-files','file-count','file-scope','export-md','export-json','compare-source-time','precise-controls'
+  'compare-files','file-count','file-scope','export-md','export-json','compare-source-time','precise-controls',
+  'handoff-prepare','handoff-source','handoff-manifest','handoff-status'
 ].map(id => [id, $(id)]));
 const client = createGitHubClient();
 const RESULT_PAGE_SIZE=200;
@@ -215,6 +216,7 @@ function renderForks() {
   els['compare-cancel'].hidden=!state.compareLoading;
   els['compare-cancel'].disabled=!state.compareLoading||Boolean(state.compareController?.signal.aborted);
   els['export-md'].disabled=els['export-json'].disabled=state.compareLoading||state.identityBlocked;
+  renderHandoff();
   text(els['load-more'], state.loading ? 'Loading…' : 'Load next page');
   const pageMessage = state.identityBlocked ? 'Identity conflict: coverage is partial. Explore again to verify current identities.' : state.capped ? 'Reached the ' + MAX_PAGES + '-page limit (' + (PAGE_SIZE * MAX_PAGES) + ' API entries max).' :
     state.nextPage !== null ? (state.page?'Page '+state.page+' complete; ':'No fork pages loaded; ')+'next page '+state.nextPage+' (up to '+NETWORK_BATCH_PAGES+' requests per explicit search). Partial coverage.' :
@@ -582,6 +584,43 @@ async function loadComparisonPage() {
     }
   }
 }
+// A capture token is valid only within its exact current comparison. Any
+// pending comparison/page or identity HOLD invalidates it permanently.
+let handoff=null;
+const handoffEligible=()=>auditHandoffEligible(state.comparison,state.compareLoading,state.identityBlocked);
+function renderHandoff(){
+  const eligible=handoffEligible();
+  if(!eligible||handoff?.result!==state.comparison)handoff=null;
+  els['handoff-prepare'].disabled=!eligible||Boolean(handoff?.pending);
+  els['handoff-source'].disabled=els['handoff-manifest'].disabled=!eligible||!handoff?.capture;
+  text(els['handoff-status'],!eligible?'Pin an unblocked comparison with additional commits first.':
+    handoff?.capture?'Handoff ready. SHA-256 '+handoff.capture.digest+'. Download both files separately; confirm expected identities and digest independently. HOLD.':
+    handoff?.pending?'Preparing local SHA-256.':handoff?.failed?'Unable to prepare local SHA-256. Retry explicitly.':'Prepare an exact local handoff; nothing is sent.');
+}
+async function prepareHandoff(){
+  if(!handoffEligible())return;
+  const token={result:state.comparison,pending:true};handoff=token;renderHandoff();
+  try{
+    const capture=await buildAuditHandoff(token.result);
+    if(handoff!==token||!handoffEligible()||state.comparison!==token.result)return;
+    token.capture=capture;
+  }catch{
+    if(handoff!==token)return;
+    token.failed=true;
+  }finally{
+    if(handoff===token){token.pending=false;renderHandoff();}
+  }
+}
+function downloadLocal(content,type,name){
+  const url=URL.createObjectURL(new Blob([content],{type}));
+  const link=document.createElement('a');link.href=url;link.download=name;link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),0);
+}
+function downloadHandoff(kind){
+  if(!handoffEligible()||handoff?.result!==state.comparison||!handoff.capture)return;
+  if(kind==='source')downloadLocal(handoff.capture.source,'application/json','forklens-comparison.json');
+  else if(kind==='manifest')downloadLocal(handoff.capture.manifest,'application/json','forklens-audit-handoff.json');
+}
 function saveComparison(format){
   const result=state.comparison;
   if(!result||state.identityBlocked||state.compareLoading)return;
@@ -605,6 +644,9 @@ els['compare-cancel'].addEventListener('click',()=>{
   state.compareController?.abort();
   text(state.comparison?els['compare-page-status']:els['compare-status'],'Canceling comparison…');
 });
+els['handoff-prepare'].addEventListener('click',prepareHandoff);
+els['handoff-source'].addEventListener('click',()=>downloadHandoff('source'));
+els['handoff-manifest'].addEventListener('click',()=>downloadHandoff('manifest'));
 els['export-md'].addEventListener('click',()=>saveComparison('md'));
 els['export-json'].addEventListener('click',()=>saveComparison('json'));
 els['repo-form'].addEventListener('submit', explore);

@@ -181,3 +181,5 @@ See [ROADMAP-P1.md](ROADMAP-P1.md) for paired and 50k synthetic stress receipts,
 ## P2 observed budget and cancellation
 
 See [ROADMAP-P2.md](ROADMAP-P2.md) for independent budget/deadline controls and native reliability verification.
+
+- [Audit handoff](AUDIT-HANDOFF.md): exact manual local export and digest binding, synthetic downstream HOLD roundtrip.

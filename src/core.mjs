@@ -225,6 +225,27 @@ export function comparisonExport(result, format) {
   return format==='json'?json+'\n':'# ForkLens comparison\n\nObserved public data (bounded; values quoted as JSON).\n\n'+json.split('\n').map(line=>'    '+line).join('\n')+'\n';
 }
 
+// A handoff is a local, self-declared byte/identity receipt, not independent
+// provider proof. The downstream HOLD validator remains authoritative.
+export function auditHandoffEligible(result, pending=false, blocked=false) {
+  if (!result || pending || blocked || result.pageBlocked || !result.refs) return false;
+  const {upstream,fork,refs,comparison}=result;
+  return comparison.ahead>0 && comparison.commits.length>0 && upstream.id!==fork.id &&
+    refs.base.sha!==refs.head.sha && /^[0-9a-f]{40}$/.test(refs.base.sha) && /^[0-9a-f]{40}$/.test(refs.head.sha);
+}
+export async function buildAuditHandoff(result, subtle=globalThis.crypto?.subtle) {
+  if(!auditHandoffEligible(result)||!subtle)throw new DataError('A pinned additional-commit comparison and local SHA-256 are required.');
+  const source=comparisonExport(result,'json');
+  const report=JSON.parse(source);
+  const bytes=new TextEncoder().encode(source);
+  const digest=Array.from(new Uint8Array(await subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
+  if(!/^[0-9a-f]{64}$/.test(digest))throw new DataError('Local SHA-256 failed.');
+  const identity=side=>({repository:side.repository,id:side.id,sha:side.sha});
+  const manifest=JSON.stringify({schema:'forklens.audit-handoff.v1',sourceDigest:digest,
+    base:identity(report.base),head:identity(report.head)},null,2)+'\n';
+  return Object.freeze({source,manifest,digest});
+}
+
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const natural = value => Number.isSafeInteger(value) && value >= 0;
 const safeText = (value, max) => typeof value === 'string' ? value.slice(0, max) : '';

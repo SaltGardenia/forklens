@@ -93,6 +93,13 @@ remain unverified. See [the 0.2 receipt](verification/ROADMAP-02.md).
   observed comparison, exact refs, timestamps, loaded commits, limited files
   and partial-result labels as local Markdown or JSON. Exports are user-click
   downloads, with no remote request.
+- For a pinned, unblocked comparison with additional commits, explicitly prepare
+  an Agent Ops audit handoff. Download the exact comparison JSON and separate
+  privacy-minimized manifest (source SHA-256, expected repository names/IDs and
+  full immutable SHAs). Confirm these independently before selecting both local
+  files in a read-only adapter. No automatic upload, provider verification,
+  integration, telemetry or new authority; all downstream results remain HOLD.
+  See [the handoff contract and replay](verification/AUDIT-HANDOFF.md).
 - Open the corresponding repositories, compare page, or commit on GitHub.
   No automatic fork, sync, merge, issue comment, push, or other write action.
 
