@@ -99,7 +99,7 @@ def main():
             calls.append(api)
             if api=="/repos/acme/widgets":
                 if fault in (403,429):
-                    reply(route,{},fault,{"X-RateLimit-Remaining":"0","X-RateLimit-Reset":"1893456000"})
+                    reply(route,{},fault,{"X-RateLimit-Remaining":"0","X-RateLimit-Reset":"1"})
                 elif fault=="hold":
                     held.append(route)
                 else:
@@ -193,7 +193,7 @@ def main():
                     n=len(calls)
                     page.get_by_role("button",name="Explore forks").click()
                     expect(page.locator("#search-error")).to_contain_text("rate limit reached")
-                    expect(page.locator("#rate-status")).to_contain_text("0 requests remaining")
+                    expect(page.locator("#rate-status")).to_contain_text("Last reported 0 remaining")
                     page.wait_for_timeout(100)
                     assert len(calls)==n+1
                 fault=None

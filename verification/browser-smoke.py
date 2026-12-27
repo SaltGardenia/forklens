@@ -106,7 +106,7 @@ def main():
                     page2_calls += 1
                     if page2_calls == 1:
                         response(route, {"message":"rate limit fixture"}, 403,
-                                 {"X-RateLimit-Remaining":"0","X-RateLimit-Reset":"1893456000"})
+                                 {"X-RateLimit-Remaining":"0","X-RateLimit-Reset":"1"})
                     else:
                         response(route, [first, fork("newfork/widgets", 103)])
                 else:

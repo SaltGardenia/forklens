@@ -177,3 +177,7 @@ See [NETWORK-SEARCH.md](NETWORK-SEARCH.md) for the finite paging/decision oracle
 ## P1 projection and exact locator
 
 See [ROADMAP-P1.md](ROADMAP-P1.md) for paired and 50k synthetic stress receipts, independent relation/cache controls and scoped locator verification.
+
+## P2 observed budget and cancellation
+
+See [ROADMAP-P2.md](ROADMAP-P2.md) for independent budget/deadline controls and native reliability verification.
