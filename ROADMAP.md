@@ -51,6 +51,11 @@ exhaustive fork-network census or a guarantee of maintenance or code quality.
 
 ## 0.4 — Compare precisely
 
+Local precise branch/SHA resolution, pinned bounded pagination, changed-file
+preview and local Markdown/JSON exports are implemented for this candidate.
+[Scoped verification](verification/ROADMAP-04.md); live precise API acceptance
+and publication remain gated.
+
 - Allow explicit branch or commit SHA selection, retaining exact upstream and
   fork identities, rather than silently assuming default branches.
 - Add user-controlled commit pagination, a bounded file-change view, and

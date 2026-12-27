@@ -1,6 +1,7 @@
 import {
   apiRepositoryUrl, apiForksUrl, compareApiUrl, normalizeRepository,
-  normalizeForkPage, normalizeComparison, directFork, pagination, DataError
+  normalizeForkPage, normalizeComparison, directFork, pagination, DataError,
+  refChoice, refResolutionUrl, resolvedRef, pinnedApiUrl, pinnedPage, changedFilePreview
 } from './core.mjs';
 
 const MAX_BYTES = 5_000_000;
@@ -65,6 +66,7 @@ async function boundedJson(response) {
 
 export function createGitHubClient(fetchImpl = globalThis.fetch) {
   async function get(url, signal) {
+    if (signal?.aborted) throw new DOMException('Request canceled.', 'AbortError');
     const target = new URL(url);
     if (target.origin !== 'https://api.github.com' || target.username || target.password ||
         target.hash || !target.pathname.startsWith('/repos/')) throw new DataError('Unexpected GitHub API destination.');
@@ -103,7 +105,7 @@ export function createGitHubClient(fetchImpl = globalThis.fetch) {
     const normalized = normalizeForkPage(result.data, upstream);
     return { ...normalized, ...pagination(page, normalized.rawCount, result.next), rate: result.rate };
   }
-  async function compare(expectedUpstream, expectedFork, signal) {
+  async function identities(expectedUpstream, expectedFork, signal) {
     // Refetch both metadata records rather than guessing branches from old
     // list data. Require direct fork lineage before any cross-repo compare.
     const upstreamResult = await repository(expectedUpstream.ref, signal);
@@ -114,11 +116,33 @@ export function createGitHubClient(fetchImpl = globalThis.fetch) {
     if (!directFork(upstreamResult.repo, forkResult.repo)) {
       throw new DataError('The selected repository is no longer verified as a direct fork of this upstream.');
     }
-    const result = await get(compareApiUrl(upstreamResult.repo, forkResult.repo), signal);
-    return {
-      upstream: upstreamResult.repo, fork: forkResult.repo,
-      comparison: normalizeComparison(result.data), rate: result.rate || forkResult.rate || upstreamResult.rate
-    };
+    return {upstream:upstreamResult.repo,fork:forkResult.repo,rate:forkResult.rate||upstreamResult.rate};
   }
-  return Object.freeze({ repository, forks, compare });
+  async function compare(expectedUpstream, expectedFork, signal) {
+    const verified=await identities(expectedUpstream,expectedFork,signal);
+    const result=await get(compareApiUrl(verified.upstream,verified.fork),signal);
+    return {...verified,comparison:normalizeComparison(result.data),files:changedFilePreview(result.data.files),
+      refs:null,observedAt:Date.now(),rate:result.rate||verified.rate};
+  }
+  async function comparePrecise(expectedUpstream, expectedFork, choices, signal) {
+    const base=refChoice(choices.base.kind,choices.base.value), head=refChoice(choices.head.kind,choices.head.value);
+    const verified=await identities(expectedUpstream,expectedFork,signal);
+    const baseResult=await get(refResolutionUrl(verified.upstream,base),signal);
+    const baseRef=resolvedRef(verified.upstream,base,baseResult.data);
+    const headResult=await get(refResolutionUrl(verified.fork,head),signal);
+    const headRef=resolvedRef(verified.fork,head,headResult.data);
+    const refs=Object.freeze({base:baseRef,head:headRef});
+    const result=await get(pinnedApiUrl(verified.upstream,verified.fork,refs,1),signal);
+    return {...verified,refs,comparison:pinnedPage(result.data,refs,1),files:changedFilePreview(result.data.files),
+      observedAt:Date.now(),rate:result.rate||headResult.rate||baseResult.rate||verified.rate};
+  }
+  async function nextComparison(previous, signal) {
+    if(!previous.refs||!previous.comparison.nextPage) throw new DataError('No further pinned comparison page is available.');
+    const verified=await identities(previous.upstream,previous.fork,signal);
+    const page=previous.comparison.nextPage;
+    const result=await get(pinnedApiUrl(verified.upstream,verified.fork,previous.refs,page),signal);
+    return {...previous,...verified,comparison:pinnedPage(result.data,previous.refs,page,previous.comparison),
+      lastPageAt:Date.now(),rate:result.rate||verified.rate};
+  }
+  return Object.freeze({ repository, forks, compare, comparePrecise, nextComparison });
 }

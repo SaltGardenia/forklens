@@ -25,7 +25,7 @@
     <section class="hero">
       <div class="eyebrow">A clearer view of the fork network</div>
       <h1>Find the forks worth<br class="wide-break"> exploring<span>.</span></h1>
-      <p class="lead">Browse public GitHub forks, spot active alternatives and compare their default branches — without changing any repository.</p>
+      <p class="lead">Browse public GitHub forks, spot active alternatives and compare their branches or commits — without changing any repository.</p>
       <form id="repo-form" class="search-card">
         <label for="repository">GitHub repository</label>
         <div class="search-row">
@@ -47,7 +47,7 @@
       <ol class="quick-guide" aria-label="How ForkLens works">
         <li><strong>Explore</strong><span>Choose a public upstream and load its first page.</span></li>
         <li><strong>Discover</strong><span>Filter loaded forks or request another page.</span></li>
-        <li><strong>Compare</strong><span>Select a fork to verify its current default refs.</span></li>
+        <li><strong>Compare</strong><span>Select a fork to verify default or explicitly chosen refs.</span></li>
       </ol>
     </section>
 
@@ -93,10 +93,18 @@
 
         <section class="panel compare-panel" id="compare-panel" aria-labelledby="compare-title" aria-busy="false">
           <div class="section-heading"><div><div class="eyebrow">Inspect</div><h2 id="compare-title">Branch comparison</h2></div><span class="branch-icon" aria-hidden="true">⇄</span></div>
+          <details class="ref-controls" id="precise-controls">
+            <summary>Precise comparison (optional)</summary>
+            <p class="muted compact">Choose refs before comparing a fork. Pin both to immutable SHAs (two extra GETs); no automatic requests.</p>
+            <div class="ref-field"><label for="base-kind">Upstream ref type</label><select id="base-kind"><option value="default">Default branch</option><option value="branch">Branch</option><option value="sha">Full commit SHA</option></select><label for="base-ref">Upstream branch or SHA</label><input id="base-ref" type="text" maxlength="255" disabled autocomplete="off" spellcheck="false"></div>
+            <div class="ref-field"><label for="head-kind">Fork ref type</label><select id="head-kind"><option value="default">Default branch</option><option value="branch">Branch</option><option value="sha">Full commit SHA</option></select><label for="head-ref">Fork branch or SHA</label><input id="head-ref" type="text" maxlength="255" disabled autocomplete="off" spellcheck="false"></div>
+            <label class="checkbox"><input id="pin-defaults" type="checkbox"> Pin even when both refs are default branches</label>
+            <button id="compare-again" type="button" class="secondary" disabled>Compare selected fork</button>
+          </details>
           <div id="compare-placeholder" class="compare-placeholder">
             <div class="compare-illustration" aria-hidden="true"><span>●</span><span>—</span><span>●</span><span>—</span><span>●</span><br><span class="fork-line">└────●──●</span></div>
             <h3>Pick a fork to compare</h3>
-            <p>See how many commits it is ahead or behind the upstream's current default branch.</p>
+            <p>See how many commits it is ahead or behind the upstream. Use default branches or choose precise refs above.</p>
           </div>
           <p id="compare-status" class="status-line" role="status" aria-live="polite"></p>
           <p id="compare-error" class="error-box" role="alert" hidden></p>
@@ -105,15 +113,20 @@
               <div><span>Base · upstream</span><strong id="base-name"></strong><code id="base-branch"></code></div>
               <div><span>Head · fork</span><strong id="head-name"></strong><code id="head-branch"></code></div>
             </div>
-            <p id="compare-state" class="compare-state"></p>
+            <p id="compare-state" class="compare-state"></p><p id="compare-source-time" class="muted compact"></p>
             <div class="compare-metrics">
               <div class="metric ahead"><span>Fork ahead</span><strong id="ahead">—</strong></div>
               <div class="metric behind"><span>Fork behind</span><strong id="behind">—</strong></div>
             </div>
             <a id="compare-link" class="secondary wide-button" target="_blank" rel="noopener noreferrer">Open comparison on GitHub ↗</a>
             <h3 class="commits-title">Commits <span id="commits-count" class="muted compact"></span></h3>
-            <p class="muted compact">Up to 20 commits from the first API page, oldest first. GitHub provides the authoritative counts.</p>
+            <p id="commit-scope" class="muted compact">Up to 20 commits from the first API page, oldest first. GitHub provides the authoritative counts.</p>
+            <div class="pagination"><button id="compare-more" type="button" class="secondary" hidden>Load next commit page</button><span id="compare-page-status" class="muted compact" aria-live="polite"></span></div>
+            <p id="compare-page-error" class="error-box" role="alert" hidden></p>
             <ul id="commit-list" class="commit-list"></ul>
+            <h3 class="commits-title">Changed files <span id="file-count" class="muted compact"></span></h3>
+            <p id="file-scope" class="muted compact"></p><ul id="compare-files" class="commit-list"></ul>
+            <div class="export-actions"><button id="export-md" type="button" class="secondary">Export Markdown</button><button id="export-json" type="button" class="secondary">Export JSON</button></div>
           </div>
         </section>
       </div>
