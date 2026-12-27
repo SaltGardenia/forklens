@@ -70,3 +70,83 @@ for(const [old,replacement,check] of [
  assert.ok(check(mutant)>0,old);
 }
 console.log('PASS 18 locator relation worlds, 5 source metadata refusals, projection cache identity/invalidation controls and 7/7 mutants.');
+
+// Integration oracle executes actual default, precise and next-page clients
+// with opaque synthetic GET responses. Both metadata GETs may occur; an
+// inconsistent known source must never start resolution/comparison.
+import {createGitHubClient,LineageConflictError} from '../src/github.mjs';
+const json=x=>new Response(JSON.stringify(x),{headers:{'content-type':'application/json'}});
+const mockClient=(factory,responses)=>{
+ const calls=[];
+ return {calls,client:factory(async(url,opts)=>{
+   calls.push(url);assert.equal(opts.method,'GET');assert.equal(opts.credentials,'omit');
+   if(!responses.length)throw new Error('unexpected synthetic GET');
+   return json(responses.shift());
+ })};
+};
+const expectedRoot=actual.normalizeRepository(repository('acme/widgets'));
+const expectedTarget=actual.normalizeRepository(fork('target/widgets',{id:7,source:info(1,'acme/widgets')}));
+const BASE='a'.repeat(40),HEAD='c'.repeat(40);
+const choices={base:{kind:'branch',value:'main'},head:{kind:'sha',value:HEAD}};
+const page1={status:'ahead',ahead_by:25,behind_by:0,total_commits:25,base_commit:{sha:BASE},
+ commits:Array.from({length:20},(_,i)=>({sha:(i+1).toString(16).padStart(40,'0'),commit:{message:'fixture'}}))};
+const initialResponses=()=>[repository('acme/widgets'),fork('target/widgets',{id:7,source:info(1,'acme/widgets')}),
+ {name:'main',commit:{sha:BASE}},{sha:HEAD},page1];
+const prior=await mockClient(createGitHubClient,initialResponses()).client.comparePrecise(expectedRoot,expectedTarget,choices);
+async function admissionFailures(factory,conflictError){
+ let misses=0;
+ const badSources=[info(9,'other/root'),info(1,'wrong/root'),info(9,'acme/widgets'),info(undefined,'acme/widgets')];
+ for(const supplied of badSources)for(const kind of ['default','precise','next']){
+  const mock=mockClient(factory,[repository('acme/widgets'),fork('target/widgets',{id:7,source:supplied}),
+    {name:'main',commit:{sha:BASE}},{sha:HEAD},page1]);
+  let blocked=false;
+  try{
+   if(kind==='next')await mock.client.nextComparison(prior);
+   else if(kind==='precise')await mock.client.comparePrecise(expectedRoot,expectedTarget,choices);
+   else await mock.client.compare(expectedRoot,expectedTarget);
+  }catch(e){blocked=e instanceof conflictError;}
+  misses+=Number(!blocked||mock.calls.length!==2);
+ }
+ return misses;
+}
+assert.equal(await admissionFailures(createGitHubClient,LineageConflictError),0);
+const transport=await readFile(new URL('../src/github.mjs',import.meta.url),'utf8');
+const guardFrom="if((relation==='identity_conflict'&&directFork(freshUpstream,freshFork))||relation==='source_conflict'||";
+const guardTo="if(false||";
+assert.equal(transport.split(guardFrom).length,2);
+const changedTransport=transport.replace(guardFrom,guardTo)
+ .replace("if(relation!=='direct')","if(!directFork(freshUpstream,freshFork))")
+ .replace("'./core.mjs'",JSON.stringify(new URL('../src/core.mjs',import.meta.url).href));
+const mutantTransport=await import('data:text/javascript;base64,'+Buffer.from(changedTransport).toString('base64'));
+assert.ok(await admissionFailures(mutantTransport.createGitHubClient,mutantTransport.LineageConflictError)>0);
+console.log('PASS 12 actual comparison admission negatives (4 source states x default/precise/next), 1 transport guard mutant.');
+
+const oldRoot=info(10,'origin/root'),newRoot=info(11,'other/root');
+const oldBase=actual.normalizeRepository(fork('acme/widgets',{id:1,parent:oldRoot,source:oldRoot}));
+const oldFork=actual.normalizeRepository(fork('target/widgets',{id:7,source:oldRoot}));
+const oldInitial=[fork('acme/widgets',{id:1,parent:oldRoot,source:oldRoot}),fork('target/widgets',{id:7,source:oldRoot}),
+ {name:'main',commit:{sha:BASE}},{sha:HEAD},page1];
+const oldPinned=await mockClient(createGitHubClient,oldInitial).client.comparePrecise(oldBase,oldFork,choices);
+async function changedRootFailures(factory,conflictError){
+ let misses=0;
+ for(const kind of ['default','precise','next']){
+  const mock=mockClient(factory,[fork('acme/widgets',{id:1,parent:newRoot,source:newRoot}),fork('target/widgets',{id:7,source:newRoot}),
+   {name:'main',commit:{sha:BASE}},{sha:HEAD},page1]);
+  let blocked=false;
+  try{
+   if(kind==='next')await mock.client.nextComparison(oldPinned);
+   else if(kind==='precise')await mock.client.comparePrecise(oldBase,oldFork,choices);
+   else await mock.client.compare(oldBase,oldFork);
+  }catch(e){blocked=e instanceof conflictError;}
+  misses+=Number(!blocked||mock.calls.length!==2);
+ }
+ return misses;
+}
+assert.equal(await changedRootFailures(createGitHubClient,LineageConflictError),0);
+const priorRootGuard="sourceChanged(expectedUpstream,freshUpstream)||sourceChanged(expectedFork,freshFork)";
+assert.equal(transport.split(priorRootGuard).length,2);
+const changedRootTransport=transport.replace(priorRootGuard,'false')
+ .replace("'./core.mjs'",JSON.stringify(new URL('../src/core.mjs',import.meta.url).href));
+const rootMutant=await import('data:text/javascript;base64,'+Buffer.from(changedRootTransport).toString('base64'));
+assert.equal(await changedRootFailures(rootMutant.createGitHubClient,rootMutant.LineageConflictError),3);
+console.log('PASS 3 prior-root contradiction negatives across comparison entrypoints, 1 additional history guard mutant.');

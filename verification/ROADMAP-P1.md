@@ -108,3 +108,43 @@ formal exit0 (Linux actual Bash gate PASS). Native network identity27,
 network search35, base browser34, promising15, precise39 and share10
 synthetic GET regressions all PASS with zero live external page requests.
 No real functional provider or hosted deployment was run.
+
+## Exact-head fresh source comparison correction
+
+Independent review of 8c913820a223824630c4b5d3013cd0d675957945 found the
+client's fresh comparison admission still used the former direct-parent-only
+predicate. The locator's stricter relation policy now gates default/precise
+comparisons and later pinned pages before ref resolution or comparison GETs.
+Missing optional root evidence is distinct from contradictory supplied known
+root metadata; matching/absent direct-source positives retained. A previously
+known complete root changing, including both fresh records agreeing with a
+new root, refuses before comparison. Material source contradictions use the
+existing identity HOLD: abort/reset selection, clear observed comparisons,
+hide export and require a fresh explicit exploration. Old ordinary missing/
+wrong-parent refusal is unchanged. No request destination or credential change.
+
+    node verification/scale-locator-check.mjs
+    python verification/source-lineage-smoke.py --chrome <existing Chrome>
+
+Actual mock-client independent admission: 12 negative controls (4 source
+states × default/precise/next page), 3 prior-known root-conflict negatives
+across those entrypoints, exactly two metadata GETs and no ref/compare GET,
+two actual admission/history guard mutants. Unit positive matching and absent
+optional source and ordinary parent behavior retained. Native Chrome159
+source-lineage23 synthetic GET PASS: absent-source positive, default/precise
+and next-page contradiction each stopped after two metadata GETs; prior
+observations/selection/export hidden, no external/page errors. Existing
+browser34, precise39, locator12, identity27 native checks rerun PASS. Win/WSL
+20/20 units and applicable full formal exit0, Linux Bash gate PASS; final
+additional oracle replay both operating systems exit0.
+
+Performance measurements above bind exactly the pre-review 8c91382 source,
+not the post-review static asset bytes. Ranking/projection core, stress
+fixture and stress receipts are byte-identical; the correction changes
+only comparison admission/error handling (not used in the stress fixture).
+No duplicate multi-minute 50k measurement. Final src/app.mjs SHA-256
+bbf13271d2463ac98ad1a83de6dc113d0b2a33f68d3ce765247a8a9e4e88960e,
+final src/github.mjs SHA-256
+40213b13d1e1c5b6384bac32dfdbfecb14a9182939d0ec6a9b27335d04ce8394.
+These final asset bytes are verified through the above actual affected
+native flows, not a new performance receipt or real provider test.

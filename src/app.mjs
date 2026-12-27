@@ -1,7 +1,7 @@
 import { parseRepository, repositoryUrl, compareWebUrl, commitWebUrl, mergeForks,
   createForkProjection, activitySignal, comparisonObservation, observedComparison, RECENT_DAYS,
   isCurrent, MAX_PAGES, PAGE_SIZE, NETWORK_BATCH_PAGES, networkDecision, classifyForkLocator, sameForkIdentity, forkIdentityConflict, repositoryFromFragment, repositoryShareUrl, refChoice, pinnedWebUrl, comparisonExport, MAX_COMPARE_PAGES, DataError } from './core.mjs';
-import { createGitHubClient } from './github.mjs';
+import { createGitHubClient, LineageConflictError } from './github.mjs';
 
 const $ = id => document.getElementById(id);
 const els = Object.fromEntries([
@@ -442,6 +442,7 @@ async function selectFork(row) {
     text(els['compare-status'], result.refs ? 'Both refs resolved to immutable commits.' : 'Default branches verified for this comparison.');
   } catch (error) {
     if (isCurrent(state.generation, generation, state.compareGeneration, compareGeneration)) {
+      if(error instanceof LineageConflictError){blockIdentity();renderForks();return;}
       text(els['compare-status'], '');
       handleError(error, els['compare-error']);
     }
@@ -539,6 +540,7 @@ async function loadComparisonPage() {
     renderComparison(result);
   }catch(error){
     if(isCurrent(state.generation,generation,state.compareGeneration,compareGeneration)){
+      if(error instanceof LineageConflictError){blockIdentity();renderForks();return;}
       handleError(error,els['compare-page-error']);
       if(error instanceof DataError){
         state.comparison={...previous,pageBlocked:true,comparison:{...previous.comparison,nextPage:null}};

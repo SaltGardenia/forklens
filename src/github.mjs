@@ -1,12 +1,13 @@
 import {
   apiRepositoryUrl, apiForksUrl, compareApiUrl, normalizeRepository,
-  normalizeForkPage, normalizeComparison, directFork, pagination, DataError,
+  normalizeForkPage, normalizeComparison, classifyForkLocator, directFork, sameForkIdentity, pagination, DataError,
   refChoice, refResolutionUrl, resolvedRef, pinnedApiUrl, pinnedPage, changedFilePreview
 } from './core.mjs';
 
 const MAX_BYTES = 5_000_000;
 const VERSION = '2026-03-10';
 
+export class LineageConflictError extends DataError {}
 export class GitHubError extends Error {
   constructor(message, rate = null) {
     super(message);
@@ -113,7 +114,19 @@ export function createGitHubClient(fetchImpl = globalThis.fetch) {
     if (upstreamResult.repo.id !== expectedUpstream.id || forkResult.repo.id !== expectedFork.id) {
       throw new DataError('A repository identity changed. Explore the upstream again before comparing.');
     }
-    if (!directFork(upstreamResult.repo, forkResult.repo)) {
+    const freshUpstream=upstreamResult.repo,freshFork=forkResult.repo;
+    const relation=classifyForkLocator(freshUpstream,freshFork);
+    // Missing optional root metadata is not itself a contradiction. But
+    // known root pairs and a repository's fork role cannot silently change
+    // across locator, comparison or a later pinned page.
+    const sourceChanged=(before,after)=>before.source?.id!=null&&after.source?.id!=null&&
+      !sameForkIdentity(before.source,after.source);
+    if((relation==='identity_conflict'&&directFork(freshUpstream,freshFork))||relation==='source_conflict'||
+      expectedUpstream.isFork!==freshUpstream.isFork||
+      sourceChanged(expectedUpstream,freshUpstream)||sourceChanged(expectedFork,freshFork)){
+      throw new LineageConflictError('Repository source or parent identity changed. Explore again before comparing.');
+    }
+    if(relation!=='direct'){
       throw new DataError('The selected repository is no longer verified as a direct fork of this upstream.');
     }
     return {upstream:upstreamResult.repo,fork:forkResult.repo,rate:forkResult.rate||upstreamResult.rate};
