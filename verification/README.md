@@ -167,3 +167,5 @@ For the 0.3 loaded-only activity/search extension, see [the scoped receipt](ROAD
 For the 0.4 precise ref/pagination/file/export extension, see [the scoped receipt](ROADMAP-04.md).
 
 For the standalone 0.5 local reviver prototype, see [the scoped receipt](ROADMAP-05.md).
+
+For the standalone 0.6 local audit artifact, see [the scoped receipt](ROADMAP-06.md).

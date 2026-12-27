@@ -86,6 +86,10 @@ preview, or grant automatic write authority.
 
 ## 0.6 — Agent Ops and optional tooling
 
+Local standalone audit-v1 converter and validator are prepared in this candidate.
+Agent Ops integration and optional plugin installation remain separate approval
+boundaries; see [prototype scope](prototypes/audit/README.md).
+
 - Provide a structured audit/export suitable for Agent Ops workflows.
 - Evaluate an optional local CLI or plugin with the same explicit limits and
   request boundaries as the browser app.
