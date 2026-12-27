@@ -159,3 +159,5 @@ distinct independently read main/fork-main or arbitrary valid refs.
 - Current CI and independent exact-revision review remain separate gates.
   Live GitHub, authenticated use, broader security scanner, hosted service
   and release/deployment remain NOT RUN. No overall security PASS.
+
+For the 0.2 local share/delivery extension, see [the dedicated verification receipt](ROADMAP-02.md).

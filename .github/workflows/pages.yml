@@ -1,0 +1,78 @@
+name: Publish Pages
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Exact reviewed main commit SHA, after Tests passes
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: forklens-pages-manual
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      source_sha: ${{ steps.gate.outputs.source_sha }}
+      ci_run_id: ${{ steps.gate.outputs.ci_run_id }}
+      ci_attempt: ${{ steps.gate.outputs.ci_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Bind reviewed source and exact push CI
+        id: gate
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/pages-release-gate.mjs
+      - name: Build exact five static assets
+        run: node scripts/pages-bundle.mjs --output "${{ runner.temp }}/forklens-pages"
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        with:
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/forklens-pages
+          retention-days: 1
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Recheck exact source and CI attempt before deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
+          APPROVED_SHA: ${{ inputs.source_sha }}
+          CI_RUN: ${{ needs.build.outputs.ci_run_id }}
+          CI_ATTEMPT: ${{ needs.build.outputs.ci_attempt }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REPOSITORY" == altsun/forklens ]]
+          [[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ && "$SOURCE_SHA" == "$GITHUB_SHA" && "$SOURCE_SHA" == "$APPROVED_SHA" ]]
+          [[ "$CI_RUN" =~ ^[1-9][0-9]*$ && "$CI_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+          [[ "$(gh api repos/altsun/forklens/git/ref/heads/main --jq .object.sha)" == "$SOURCE_SHA" ]]
+          [[ "$(gh api "repos/altsun/forklens/actions/runs/$CI_RUN" --jq '[.head_sha,.event,.head_branch,.path,.status,.conclusion,(.run_attempt|tostring)]|join(" ")')" == "$SOURCE_SHA push main .github/workflows/ci.yml completed success $CI_ATTEMPT" ]]
+      - name: Deploy exact attempt artifact
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+        with:
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}

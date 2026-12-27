@@ -25,6 +25,27 @@ export function parseRepository(input) {
   return Object.freeze({ owner, repo, fullName: owner + '/' + repo });
 }
 
+// Sharing is a local navigation hint, never an API request or an authority.
+// Accept only the exact canonical fragment emitted by the share action.
+export function repositoryFromFragment(fragment) {
+  if (typeof fragment !== 'string' || !fragment.startsWith('#repo=') || fragment.length > 148) return null;
+  try {
+    const encoded = fragment.slice(6);
+    const decoded = decodeURIComponent(encoded);
+    const ref = parseRepository(decoded);
+    return ref.fullName === decoded && encodeURIComponent(decoded) === encoded ? ref : null;
+  } catch { return null; }
+}
+export function repositoryShareUrl(address, input) {
+  const ref = parseRepository(input);
+  const url = new URL(address);
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new InputError('Share links require an HTTP(S) page.');
+  // Keep the deployed path, but never carry unrelated query parameters or hash.
+  url.search = '';
+  url.hash = '#repo=' + encodeURIComponent(ref.fullName);
+  return url.href;
+}
+
 export function sameRepository(a, b) {
   return a.fullName.toLowerCase() === b.fullName.toLowerCase();
 }

@@ -1,10 +1,10 @@
 import { parseRepository, repositoryUrl, compareWebUrl, commitWebUrl, mergeForks,
-  filterForks, isCurrent, MAX_PAGES, PAGE_SIZE } from './core.mjs';
+  filterForks, isCurrent, MAX_PAGES, PAGE_SIZE, repositoryFromFragment, repositoryShareUrl } from './core.mjs';
 import { createGitHubClient } from './github.mjs';
 
 const $ = id => document.getElementById(id);
 const els = Object.fromEntries([
-  'repo-form','repository','search','example','search-status','search-error','workspace',
+  'repo-form','repository','search','example','share','share-output','share-url','share-status','search-status','search-error','workspace',
   'repo-link','repo-description','upstream-stars','upstream-forks','upstream-branch','loaded-count',
   'filter','sort','active-only','fork-status','fork-error','fork-list','fork-empty','load-more',
   'page-status','compare-panel','compare-placeholder','compare-status','compare-error',
@@ -53,11 +53,51 @@ function handleError(error, el) {
 function dateLabel(value) {
   return value ? dates.format(new Date(value)) : 'Unknown';
 }
+let shareGeneration = 0;
+function clearShare() {
+  shareGeneration += 1;
+  els['share-output'].hidden = true;
+  els['share-url'].value = '';
+  text(els['share-status'], '');
+}
+async function shareRepository() {
+  clearShare();
+  const generation = shareGeneration;
+  let url;
+  try { url = repositoryShareUrl(location.href, els.repository.value); }
+  catch (error) { text(els['share-status'], error.message); els.repository.focus(); return; }
+  els['share-url'].value = url;
+  els['share-output'].hidden = false;
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+    await navigator.clipboard.writeText(url);
+    if (generation === shareGeneration) text(els['share-status'], 'Share link copied.');
+  } catch {
+    if (generation === shareGeneration) {
+      text(els['share-status'], 'Clipboard unavailable. Select and copy the displayed link.');
+      els['share-url'].focus();
+      els['share-url'].select();
+    }
+  }
+}
+function prefillFragment() {
+  clearShare();
+  if (!location.hash) return;
+  const ref = repositoryFromFragment(location.hash);
+  if (!ref) {
+    text(els['share-status'], 'This share link is invalid. Enter a valid public repository.');
+    return;
+  }
+  resetExploration();
+  els.repository.value = ref.fullName;
+  text(els['share-status'], 'Repository prefilled from a share link. Select Explore forks to start.');
+}
 function resetCompare() {
   state.compareController?.abort();
   state.compareGeneration += 1;
   state.compareController = null;
   state.selected = null;
+  els['compare-panel'].setAttribute('aria-busy', 'false');
   els['compare-placeholder'].hidden = false;
   els['compare-result'].hidden = true;
   text(els['compare-status'], '');
@@ -79,8 +119,9 @@ function renderForks() {
   const focused = document.activeElement;
   const focusKey = focused instanceof HTMLElement ? focused.dataset.forkKey : null;
   const rows = filterForks(state.rows, els.filter.value, els.sort.value, els['active-only'].checked);
+  els['fork-list'].setAttribute('aria-busy', String(state.loading));
   text(els['loaded-count'], numbers.format(state.rows.length) + ' loaded');
-  const messages = [numbers.format(rows.length) + ' shown · filters and sorting apply to loaded forks only'];
+  const messages = [state.loading ? 'Loading fork page…' : numbers.format(rows.length) + ' shown · filters and sorting apply to loaded forks only'];
   if (state.skipped) messages.push(state.skipped + ' invalid/private entries skipped');
   if (state.duplicates) messages.push(state.duplicates + ' duplicate entries skipped');
   text(els['fork-status'], messages.join(' · '));
@@ -149,12 +190,10 @@ async function fetchForkPage(page, generation, controller) {
   }
 }
 
-async function explore(event) {
-  event.preventDefault();
-  // Every submission invalidates previous work, even when the new input is
+function resetExploration() {
+  // Every submission or valid share navigation invalidates previous work, even when the new input is
   // invalid. A late response can never populate a replacement search.
   state.generation += 1;
-  const generation = state.generation;
   state.listController?.abort();
   resetCompare();
   state.upstream = null;
@@ -171,6 +210,12 @@ async function explore(event) {
   text(els['search-status'], '');
   setError(els['search-error']);
   setError(els['fork-error']);
+}
+async function explore(event) {
+  event.preventDefault();
+  resetExploration();
+  clearShare();
+  const generation = state.generation;
   let ref;
   try { ref = parseRepository(els.repository.value); }
   catch (error) { handleError(error, els['search-error']); els.repository.focus(); return; }
@@ -214,6 +259,7 @@ async function selectFork(row) {
   els['compare-link'].removeAttribute('href');
   els['commit-list'].replaceChildren();
   setError(els['compare-error']);
+  els['compare-panel'].setAttribute('aria-busy', 'true');
   text(els['compare-status'], 'Checking current default branches for ' + row.ref.fullName + '…');
   if (globalThis.matchMedia('(max-width: 850px)').matches) els['compare-panel'].scrollIntoView({ block:'start' });
   try {
@@ -234,6 +280,8 @@ async function selectFork(row) {
       text(els['compare-status'], '');
       handleError(error, els['compare-error']);
     }
+  } finally {
+    if (isCurrent(state.generation, generation, state.compareGeneration, compareGeneration)) els['compare-panel'].setAttribute('aria-busy', 'false');
   }
 }
 function renderComparison(result) {
@@ -265,7 +313,16 @@ function renderComparison(result) {
   els['compare-result'].hidden = false;
 }
 els['repo-form'].addEventListener('submit', explore);
-els.example.addEventListener('click', () => { els.repository.value = 'octocat/Hello-World'; els.repository.focus(); });
+els.example.addEventListener('click', () => {
+  clearShare();
+  els.repository.value = 'octocat/Hello-World';
+  text(els['share-status'], 'Example prefilled. Select Explore forks to start.');
+  els.repository.focus();
+});
+els.repository.addEventListener('input', clearShare);
+els.share.addEventListener('click', shareRepository);
+window.addEventListener('hashchange', prefillFragment);
+prefillFragment();
 els.filter.addEventListener('input', renderForks);
 els.sort.addEventListener('change', renderForks);
 els['active-only'].addEventListener('change', renderForks);

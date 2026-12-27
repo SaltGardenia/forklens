@@ -29,13 +29,26 @@
       <form id="repo-form" class="search-card">
         <label for="repository">GitHub repository</label>
         <div class="search-row">
-          <input id="repository" name="repository" type="text" placeholder="owner/repository or GitHub URL" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="256" required>
+          <input id="repository" name="repository" type="text" placeholder="owner/repository or GitHub URL" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="256" aria-describedby="share-status" required>
           <button id="search" class="primary" type="submit">Explore forks <span aria-hidden="true">→</span></button>
         </div>
-        <div class="search-foot"><button type="button" id="example" class="text-button">Try an example</button><span>No token needed · Public repositories only</span></div>
+        <div class="search-foot">
+          <div class="search-actions"><button type="button" id="example" class="text-button">Try an example</button><button type="button" id="share" class="text-button">Copy share link</button></div>
+          <span>No token needed · Public repositories only</span>
+        </div>
+        <div id="share-output" class="share-output" hidden>
+          <label for="share-url">Share link (prefills a repository; does not explore)</label>
+          <input id="share-url" type="text" readonly autocomplete="off" spellcheck="false">
+        </div>
+        <p id="share-status" class="status-line" role="status" aria-live="polite"></p>
       </form>
       <p id="search-status" class="status-line" role="status" aria-live="polite"></p>
       <p id="search-error" class="error-box" role="alert" hidden></p>
+      <ol class="quick-guide" aria-label="How ForkLens works">
+        <li><strong>Explore</strong><span>Choose a public upstream and load its first page.</span></li>
+        <li><strong>Discover</strong><span>Filter loaded forks or request another page.</span></li>
+        <li><strong>Compare</strong><span>Select a fork to verify its current default refs.</span></li>
+      </ol>
     </section>
 
     <section id="workspace" class="workspace" hidden aria-label="Repository exploration">
@@ -64,7 +77,7 @@
           <label class="checkbox"><input type="checkbox" id="active-only"> Hide archived forks</label>
           <p id="fork-status" class="muted compact" aria-live="polite"></p>
           <p id="fork-error" class="error-box" role="alert" hidden></p>
-          <ul id="fork-list" class="fork-list" aria-label="Loaded forks"></ul>
+          <ul id="fork-list" class="fork-list" aria-label="Loaded forks" aria-busy="false"></ul>
           <div id="fork-empty" class="empty-card" hidden>No forks match these filters.</div>
           <div class="pagination">
             <button id="load-more" class="secondary" type="button" hidden>Load next page</button>
@@ -72,7 +85,7 @@
           </div>
         </section>
 
-        <section class="panel compare-panel" id="compare-panel" aria-labelledby="compare-title">
+        <section class="panel compare-panel" id="compare-panel" aria-labelledby="compare-title" aria-busy="false">
           <div class="section-heading"><div><div class="eyebrow">Inspect</div><h2 id="compare-title">Branch comparison</h2></div><span class="branch-icon" aria-hidden="true">⇄</span></div>
           <div id="compare-placeholder" class="compare-placeholder">
             <div class="compare-illustration" aria-hidden="true"><span>●</span><span>—</span><span>●</span><span>—</span><span>●</span><br><span class="fork-line">└────●──●</span></div>

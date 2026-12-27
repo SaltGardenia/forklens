@@ -17,6 +17,9 @@ and hosted availability have not been established by those checks.
 
 ## 0.2 — Public launch
 
+Local 0.2 preparation is implemented; public launch remains on HOLD pending
+separate approval and hosted acceptance. See [the scoped receipt](verification/ROADMAP-02.md).
+
 - Publish a static GitHub Pages demo **only after separate deployment approval**.
 - Provide shareable repository URLs and a guided example/demo, without embedding
   a token or triggering hidden exploration requests.
