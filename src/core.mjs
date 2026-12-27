@@ -98,8 +98,7 @@ const isObject = value => value !== null && typeof value === 'object' && !Array.
 const natural = value => Number.isSafeInteger(value) && value >= 0;
 const safeText = (value, max) => typeof value === 'string' ? value.slice(0, max) : '';
 function dateValue(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(value) || !Number.isFinite(Date.parse(value))) return null;
-  return value;
+  return timestamp(value) === null ? null : value;
 }
 function parseCanonical(value) {
   if (typeof value !== 'string' || !PAIR.test(value)) throw new DataError('Invalid repository identity returned by GitHub.');
@@ -207,7 +206,11 @@ export function filterForks(rows, query, sort, activeOnly) {
   const visible = rows.filter(fork => (!activeOnly || !fork.archived) &&
     [fork.ref.fullName, fork.description, fork.language, fork.defaultBranch].some(value => value.toLowerCase().includes(needle)));
   const byName = (a, b) => a.ref.fullName.localeCompare(b.ref.fullName, 'en', { sensitivity: 'base' });
-  const byDate = key => (a, b) => (Date.parse(b[key]) || 0) - (Date.parse(a[key]) || 0) || byName(a, b);
+  const byDate = key => (a, b) => {
+    const left = timestamp(a[key]), right = timestamp(b[key]);
+    if (left === null || right === null) return left === right ? byName(a,b) : left === null ? 1 : -1;
+    return right - left || byName(a,b);
+  };
   const comparators = {
     stars: (a, b) => b.stars - a.stars || byName(a, b),
     pushed: byDate('pushedAt'), updated: byDate('updatedAt'),
@@ -215,6 +218,67 @@ export function filterForks(rows, query, sort, activeOnly) {
     name: byName
   };
   return visible.sort(comparators[sort] || comparators.stars);
+}
+
+function timestamp(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(value)) return null;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0,19) === value.slice(0,19) ? parsed : null;
+}
+
+export const RECENT_DAYS = 90;
+const DAY_MS = 86_400_000;
+
+// A single locally observed time per exploration makes the boundary stable.
+// Missing, invalid or future dates are unknown, not evidence of inactivity.
+function pushSignal(fork, now) {
+  const pushed = timestamp(fork.pushedAt);
+  if (!Number.isFinite(now) || pushed === null || pushed > now) return 'unknown';
+  return now - pushed <= RECENT_DAYS * DAY_MS ? 'recent' : 'stale';
+}
+export function activitySignal(fork, now) {
+  if (fork.archived) return 'archived';
+  return pushSignal(fork,now);
+}
+
+export function comparisonObservation(upstream, fork, comparison, at) {
+  if (!Number.isFinite(at) || !directFork(upstream, fork) ||
+      !Array.isArray(comparison.commits) || comparison.commits.length > COMMIT_PAGE_SIZE ||
+      !natural(comparison.ahead) || !natural(comparison.behind) ||
+      comparison.totalCommits !== comparison.ahead || comparison.commits.length > comparison.ahead ||
+      comparison.commits.some(commit => commit.subject !== null &&
+        (typeof commit.subject !== 'string' || !commit.subject || commit.subject.length > 300))) {
+    throw new DataError('Comparison observation is not usable.');
+  }
+  return Object.freeze({
+    forkId: fork.id, forkName: fork.ref.fullName, baseBranch: upstream.defaultBranch,
+    headBranch: fork.defaultBranch, ahead: comparison.ahead, behind: comparison.behind, at,
+    subjects: Object.freeze(comparison.commits.map(commit => commit.subject).filter(subject => subject !== null))
+  });
+}
+
+export function observedComparison(row, observations) {
+  const value = observations.get(row.id);
+  return value && value.forkId === row.id && value.forkName.toLowerCase() === row.ref.fullName.toLowerCase() ? value : null;
+}
+
+export function promisingForks(rows, query, sort, hideArchived, hideStale, now, observations, commitQuery) {
+  const needle = String(commitQuery).trim().toLowerCase();
+  const visible = filterForks(rows, query, sort, hideArchived).filter(row => {
+    if (hideStale && pushSignal(row, now) === 'stale') return false;
+    const observed = observedComparison(row, observations);
+    return !needle || (observed !== null && observed.subjects.some(subject => subject.toLowerCase().includes(needle)));
+  });
+  if (sort !== 'promising') return visible;
+  const ranks = { recent:0, stale:1, unknown:2, archived:3 };
+  return visible.sort((a,b) =>
+    ranks[activitySignal(a,now)] - ranks[activitySignal(b,now)] ||
+    b.stars - a.stars || a.ref.fullName.localeCompare(b.ref.fullName,'en',{sensitivity:'base'}));
+}
+
+export function observationSummary(rows, observations) {
+  const observed = rows.map(row => observedComparison(row, observations)).filter(value => value !== null);
+  return { compared: observed.length, subjects: observed.reduce((count,value)=>count+value.subjects.length,0) };
 }
 
 export function normalizeComparison(data) {
@@ -238,8 +302,9 @@ export function normalizeComparison(data) {
         !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(entry.sha) || unique.has(entry.sha.toLowerCase()) ||
         !isObject(entry.commit)) throw new DataError('GitHub returned invalid commit data.');
     unique.add(entry.sha.toLowerCase());
+    const subject = safeText(entry.commit.message, 300).split(/\r?\n/)[0] || null;
     return Object.freeze({
-      sha: entry.sha, message: safeText(entry.commit.message, 300).split(/\r?\n/)[0] || 'Untitled commit',
+      sha: entry.sha, subject, message: subject || 'Untitled commit',
       author: isObject(entry.author) ? safeText(entry.author.login, 80) : '',
       date: isObject(entry.commit.author) ? dateValue(entry.commit.author.date) : null
     });

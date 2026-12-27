@@ -214,3 +214,5 @@ await import('./share-check.mjs');
 await import('./pages-release-check.mjs');
 
 await import('./pages-recheck.mjs');
+
+await import('./promising-check.mjs');
