@@ -84,6 +84,17 @@ constructed from validated repository/ref identities. No storage, cookies,
 analytics, external images or API token input. GitHub receives the requested
 public repository information when you choose to explore or compare.
 
+## Local reviver preview prototype (0.5 preparation)
+
+The optional, standalone Node prototype produces a HOLD-only review plan
+from an explicitly selected canonical 0.4 JSON comparison export and separately
+provided expected identities/digest. A separate mode demonstrates conflict
+classification in fresh **synthetic** Git object databases only. It is not
+integrated into the browser app, does not accept an actual repository path
+for conflict preview, and has no real-repository integration authority.
+See [the reviver prototype](prototypes/reviver/README.md) and
+[verification receipt](verification/ROADMAP-05.md).
+
 ## Boundaries and known limitations
 
 - Public-only by design; no authenticated or private repository support.
