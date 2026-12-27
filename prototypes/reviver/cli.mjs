@@ -1,4 +1,5 @@
-import { createReviewPlan,readSelectedExport } from './plan.mjs';
+import { createReviewPlan,readSelectedExport,serializeReviewPlan } from './plan.mjs';
+import { previewRefusal } from './refusal.mjs';
 import { CASES,previewFixture } from './synthetic-git.mjs';
 
 async function main(args){
@@ -16,11 +17,10 @@ async function main(args){
     base:{repository:values['--base-repo'],id:Number(values['--base-id']),sha:values['--base-sha']},
     head:{repository:values['--head-repo'],id:Number(values['--head-id']),sha:values['--head-sha']}
   };
-  console.log(JSON.stringify(createReviewPlan(report,expected,values['--digest']),null,2));
+  process.stdout.write(serializeReviewPlan(createReviewPlan(report,expected,values['--digest'])));
 }
 main(process.argv.slice(2)).catch(error=>{
   // Never echo selected path, repository data or raw subprocess output.
-  console.error('HOLD: preview refused. '+(error instanceof Error&&
-    /^(Invalid|Unknown|Expected|Export|Noncanonical|Unusable|No valid|Incomplete|Unsupported|Select|Opened|Synthetic|Unexpected|Only|Use)/.test(error.message)?error.message:'Input or local prerequisite unavailable.'));
+  console.error(previewRefusal(error));
   process.exitCode=1;
 });
