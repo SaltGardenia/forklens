@@ -40,6 +40,10 @@ def main():
             count=20 if page==1 else 5
             entries=[{"sha":HEAD if page==2 and i==count-1 else format((page-1)*20+i+1,"040x"),
                       "commit":{"message":"Synthetic commit "+str((page-1)*20+i+1)}} for i in range(count)]
+            if fault=="premature" and page==1:
+                entries[0]["sha"]=HEAD
+            if fault=="base-listed" and page==2:
+                entries[0]["sha"]=BASE
             data={"base_commit":{"sha":BASE},"status":"ahead","ahead_by":total,"behind_by":0,"total_commits":total,"commits":entries}
             if page==1:
                 data["files"]=[{"filename":"<img src=x onerror=alert(1)>"+str(i),"status":"modified",
@@ -142,6 +146,21 @@ def main():
             if args.screenshot_dir:
                 page.screenshot(path=str(args.screenshot_dir/"precise-desktop.png"),full_page=True)
 
+            # Ahead-only immutable sequence guards on current actual entrypoint.
+            fault="premature"
+            page.get_by_role("button",name="Compare selected fork").click()
+            expect(page.locator("#compare-error")).to_contain_text("Pinned head appears before")
+            expect(page.locator("#compare-result")).to_be_hidden()
+            assert len(calls)==15
+            fault="base-listed"
+            page.get_by_role("button",name="Compare selected fork").click()
+            expect(page.locator("#commits-count")).to_have_text("20 of 25 reported")
+            page.get_by_role("button",name="Load next commit page").click()
+            expect(page.locator("#compare-page-error")).to_contain_text("Pinned base appears")
+            expect(page.locator("#commits-count")).to_have_text("20 of 25 reported")
+            expect(page.locator("#compare-more")).to_be_hidden()
+            assert len(calls)==23
+
             # Contradictory provider totals block subsequent paging rather than
             # replacing the prior verified first page or permitting repeated calls.
             fault="counts"
@@ -151,7 +170,7 @@ def main():
             expect(page.locator("#compare-page-error")).to_contain_text("counts changed")
             expect(page.locator("#commits-count")).to_have_text("20 of 25 reported")
             expect(page.locator("#compare-more")).to_be_hidden()
-            assert len(calls)==18
+            assert len(calls)==31
             fault="hold"
             page.get_by_role("button",name="Compare selected fork").click()
             expect(page.locator("#commits-count")).to_have_text("20 of 25 reported")
@@ -174,7 +193,7 @@ def main():
             if args.screenshot_dir:
                 page.screenshot(path=str(args.screenshot_dir/"precise-mobile.png"),full_page=True)
             assert not external and not errors,(external,errors)
-            print(f"PASS Chrome {browser.version}: typed refs zero GET until selection; 5 precise GET, 3 pinned-page GET; exact refs and 25/25, 30/31 file preview, JSON/Markdown downloads no request, contradictory-count HOLD, stale page invalidation, invalid input zero GET, mobile no overflow. {len(calls)} synthetic GET, zero external page requests.")
+            print(f"PASS Chrome {browser.version}: typed refs zero GET until selection; 5 precise GET, 3 pinned-page GET; exact refs and 25/25, 30/31 file preview, JSON/Markdown downloads no request, premature HEAD/base-list/count HOLD, stale page invalidation, invalid input zero GET, mobile no overflow. {len(calls)} synthetic GET, zero external page requests.")
             context.close()
             browser.close()
     finally:

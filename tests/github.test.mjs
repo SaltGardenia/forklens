@@ -168,3 +168,20 @@ test('already-aborted precise operation starts zero GETs',async()=>{
   await assert.rejects(mock.client.comparePrecise(upstream,target,choices,controller.signal),error=>error.name==='AbortError');
   assert.equal(mock.calls.length,0);
 });
+
+test('pinned immutable endpoints refuse premature HEAD or ahead-list BASE before any result is admitted',async()=>{
+  for(const [index,sha] of [[0,headSha],[19,headSha],[0,baseSha]]){
+    const first=precisePage(25,1,20);
+    first.commits[index].sha=sha;
+    const mock=fake(exactInitial(first));
+    await assert.rejects(mock.client.comparePrecise(upstream,target,choices),DataError);
+    assert.equal(mock.calls.length,5);
+  }
+  const first=await fake(exactInitial()).client.comparePrecise(upstream,target,choices);
+  const invalid=precisePage(25,21,5,true);
+  invalid.commits[0].sha=baseSha;
+  const mock=fake([json(repository('acme/widgets')),json(fork('forker/widgets')),json(invalid)]);
+  await assert.rejects(mock.client.nextComparison(first),DataError);
+  assert.equal(mock.calls.length,3);
+  assert.equal(first.comparison.commits.length,20);
+});

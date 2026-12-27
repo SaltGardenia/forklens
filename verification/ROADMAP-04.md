@@ -28,7 +28,10 @@ storage, telemetry, token, remote write or automatic publication.
 - Every pinned response requires base commit SHA identity, status consistent
   with identical/different pinned SHAs, full SHA-1 commit IDs, and consistent
   provider status/counts. Page sequence and prior pins must match; duplicate
-  commits across pages and shortened subsequent page refuse. A short first
+  commits across pages and shortened subsequent page refuse. The accumulated
+  ahead-only sequence excludes BASE; HEAD is admitted only as the last
+  element of a complete nonempty sequence, never on incomplete/capped pages.
+  A short first
   page is explicitly partial and cannot paginate; final full reported
   ahead list must end at the pinned head. A material page refusal blocks
   further pagination while retaining prior verified pages. Network/rate
@@ -69,7 +72,10 @@ Independent known-answer domains: 33 explicit kind/input combinations;
 duplicate worlds (1 admitted), 3 boundary identity refusals, valid three-page
 completion, known short-first-page refusal to paginate, 5-page/100 cap and
 same-SHA identical positive; 12 file worlds, export identity and safe
-Unicode/markup controls. 18/18 actual source mutants rejected, including
+Unicode/markup controls. Follow-up #5 immutable endpoint finding adds 47
+endpoint-position worlds (5 admitted, 42 refused), an accumulated prior BASE
+refusal and a distinct zero-behind positive. 20/20 actual source mutants
+rejected, including
 typed refs, response identity, prior pins/counters, duplicate/short page,
 complete head, status, file bounds. Count consistency mutant removes the
 redundant ahead/total comparisons together; the single total-only check is
@@ -81,15 +87,16 @@ bounded actual implementation checks, not universal proof.
 
 ## Observed native evidence
 
-- Windows Node26.13.0 / WSL Ubuntu Node22.24.0: 18/18 tests, zero skip,
+- Windows Node26.13.0 / WSL Ubuntu Node22.24.0: 19/19 tests, zero skip,
   all current verification PASS, including preserved 0.1/0.2/0.3 and Pages
   gates (Linux actual Bash checks). No install/network for these tests.
 - Chrome 159.0.8154.113 actual entry: typed refs zero GET until Compare;
   5 precise and 3 page GET, controls show exact pinned ref/SHA; 25/25
   authoritative commits across two explicit pages, 30/31 returned changed
   files, literal untrusted filename, actual JSON/Markdown downloads with
-  no GET, contradictory page counts HOLD preserving prior page, stale ref
-  edit invalidation, invalid ref zero GET, mobile no overflow. Total 26
+  no GET, premature HEAD, BASE-in-ahead-list and contradictory page counts HOLD
+  preserving prior page, stale ref edit invalidation, invalid ref zero GET,
+  mobile no overflow. Total 39
   intercepted synthetic GETs, zero external page requests.
 - Previous native regressions replayed on exact runtime: 0.3 15 synthetic
   GET, 0.1 34 synthetic GET, 0.2 subpath 10 synthetic GET, all PASS.
@@ -98,10 +105,12 @@ bounded actual implementation checks, not universal proof.
       998f5e245438e7c27f1f2d0552eda30fd2776ee7a69c3e60374bd27c0c5be695  index.html
       5e22dd99d95ef46e8dc49b862fed8042453313987884444dbd7dcb0382aaa52b  styles.css
       b68bdf7892bf725426a8116069024c9488ff195eb2c49826c91bff32e227fa59  src/app.mjs
-      df86f9d60082ccf251186ed6f3acc821107e39d862acf16e0e1f7637ffb91c36  src/core.mjs
+      f630b2db63f6c9c2b261fa0bdbb913c4236d59688f141011e8c492f4a325008c  src/core.mjs
       4deb4da2b0e9286780b704fe2b87e8d5ecf4c5a329e5d95677fa02ca548962ab  src/github.mjs
 
 No real GitHub API, account, provider data, hosted precise comparison,
 production deploy, broad scanner, or full accessibility conformance was
 tested. The earlier 0.2 actual live default comparison is a separate
 receipt and does not establish precise API support. No release version bump.
+
+Independent review follow-up: original signed HEAD c311dac3cae4fee5d9d9fb066c4c50b19a426dec admitted a premature pinned HEAD on incomplete pages and BASE in the ahead list. The narrow corrected guard and versioned controls above supersede that finding; all native and combined regressions were rerun. Actual hosted precise acceptance still NOT RUN.

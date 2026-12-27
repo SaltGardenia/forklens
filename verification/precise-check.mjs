@@ -85,6 +85,41 @@ function worlds(subject){
   return {mismatches,admitted};
 }
 assert.deepEqual(worlds(actual),{mismatches:0,admitted:1});
+// Independently assign endpoint positions. The immutable BASE..HEAD
+// ahead-only sequence excludes BASE; HEAD is present iff the accumulated
+// sequence is complete/nonempty, at its final position only.
+function endpointWorlds(subject){
+  let mismatches=0,admitted=0,count=0;
+  function check(total,prior,pageNo,length,positions,expectedComplete){
+    for(const baseAt of positions)for(const headAt of positions){
+      if(baseAt>=0&&baseAt===headAt)continue;
+      const commits=entries((pageNo-1)*20+1,length);
+      if(baseAt>=0)commits[baseAt]=entry(0,baseSha);
+      if(headAt>=0)commits[headAt]=entry(0,headSha);
+      const expected=baseAt<0&&(expectedComplete?headAt===length-1:headAt<0);
+      let got=false;
+      try{subject.pinnedPage(page(total,commits),refs,pageNo,prior);got=true;}
+      catch(error){if(!(error instanceof subject.DataError))throw error;}
+      mismatches+=Number(got!==expected);admitted+=Number(got);count++;
+    }
+  }
+  check(25,null,1,20,[-1,0,9,19],false);
+  check(3,null,1,3,[-1,0,1,2],true);
+  check(45,first,2,20,[-1,0,19],false);
+  check(45,second,3,5,[-1,0,4],true);
+  let prior=null;
+  for(let n=1;n<=4;n++)prior=actual.pinnedPage(page(120,entries((n-1)*20+1,20)),refs,n,prior);
+  check(120,prior,5,20,[-1,0,19],false);
+  // An accumulated prior page that carries BASE is invalid even if the
+  // new page itself is otherwise correct (defense against stale/mixed state).
+  const badPrior={...first,commits:[{...first.commits[0],sha:baseSha},...first.commits.slice(1)]};
+  try{subject.pinnedPage(page(45,entries(21,20)),refs,2,badPrior);mismatches++;}
+  catch(error){if(!(error instanceof subject.DataError))throw error;}
+  return {mismatches,admitted,count};
+}
+assert.deepEqual(endpointWorlds(actual),{mismatches:0,admitted:5,count:47});
+assert.equal(actual.pinnedPage({status:'behind',ahead_by:0,behind_by:2,total_commits:0,commits:[],base_commit:{sha:baseSha}},refs,1).complete,true);
+
 const partial=actual.pinnedPage(page(25,entries(1,1)),refs,1);
 assert.equal(partial.nextPage,null);
 assert.equal(partial.complete,false);
@@ -138,6 +173,8 @@ const mutants=[
   ["commits.at(-1).sha.toLowerCase()!==refs.head.sha","false",worlds],
   ["(refs.base.sha===refs.head.sha)!==(incoming.status==='identical')","false",worlds],
   ["incoming.commits.some(commit=>!FULL_SHA.test(commit.sha))","false",worlds],
+  ["commits.some(commit=>commit.sha.toLowerCase()===refs.base.sha)","false",endpointWorlds],
+  ["commits.some((commit,index)=>commit.sha.toLowerCase()===refs.head.sha&&(!complete||index!==commits.length-1))","false",endpointWorlds],
   ["data.length > 300","false",s=>({mismatches:fileFailures(s)})],
   ["paths.has(item.filename)","false",s=>({mismatches:fileFailures(s)})],
   ["files.length < FILE_PREVIEW_LIMIT","true",s=>({mismatches:fileFailures(s)})]
@@ -147,4 +184,4 @@ for(const [old,replacement,detect] of mutants){
   const changed=await import('data:text/javascript;base64,'+Buffer.from(source.replace(old,replacement)).toString('base64'));
   assert.ok(detect(changed).mismatches>0,'surviving mutant '+old);
 }
-console.log('PASS 33 ref-choice worlds, 6 resolution/identity refusals, 64 pinned page worlds (1 admit), 3 boundary identities, 5-page/100 cap, 12 file worlds, export known answers and 18/18 source mutants.');
+console.log('PASS 33 ref-choice worlds, 6 resolution/identity refusals, 64 pinned page worlds (1 admit), 3 boundary identities, 5-page/100 cap, 12 file worlds, export known answers and 47 endpoint-position worlds (5 admits), accumulated prior BASE refusal, zero-behind positive, 20/20 source mutants.');

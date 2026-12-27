@@ -179,6 +179,12 @@ export function pinnedPage(data, refs, page, previous = null) {
   if(incoming.commits.some(commit=>seen.has(commit.sha.toLowerCase()))) throw new DataError('Repeated commit across comparison pages.');
   const commits = Object.freeze([...prior,...incoming.commits]);
   const complete=commits.length===incoming.totalCommits;
+  // BASE..HEAD is ahead-only, oldest first: BASE is excluded and HEAD
+  // cannot occur until the final item of a complete nonempty comparison.
+  if(commits.some(commit=>commit.sha.toLowerCase()===refs.base.sha))
+    throw new DataError('Pinned base appears in ahead-only commits.');
+  if(commits.some((commit,index)=>commit.sha.toLowerCase()===refs.head.sha&&(!complete||index!==commits.length-1)))
+    throw new DataError('Pinned head appears before the complete final commit.');
   if(complete&&incoming.ahead>0&&commits.at(-1).sha.toLowerCase()!==refs.head.sha)
     throw new DataError('Complete comparison does not end at the pinned head.');
   return Object.freeze({...incoming,commits,page,complete,baseSha:refs.base.sha,headSha:refs.head.sha,
