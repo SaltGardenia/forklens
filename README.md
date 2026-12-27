@@ -77,4 +77,6 @@ Primary interface references:
 - [GitHub REST API: Compare two commits](https://docs.github.com/rest/commits/commits#compare-two-commits)
 - [GitHub REST API: Rate limits](https://docs.github.com/rest/using-the-rest-api/rate-limits-for-the-rest-api)
 
+See the [roadmap](ROADMAP.md) for proposed milestones and acceptance criteria.
+
 Released under the [MIT License](LICENSE).
