@@ -1,4 +1,4 @@
-# ForkLens
+# ForkLens (altsun/forklens)
 
 Find the public GitHub forks worth exploring. ForkLens is a small, dependency-free,
 read-only browser application for discovering repository forks and comparing
@@ -26,9 +26,12 @@ local port.
   are allowed per exploration; duplicate IDs/names and invalid entries are
   not silently counted as independent forks.
 - Choose a fork to compare. ForkLens refetches both repositories, verifies
-  their numeric IDs and direct parent relationship, and uses the actual
+  their numeric IDs, the parent repository's matching numeric ID and canonical
+  name, and uses the actual
   GitHub default branch names. GitHub's comparison supplies ahead/behind,
   status and total commit counts; the first page shows up to 20 commits.
+  Contradictory counts or an incomplete direct-lineage identity refuse rather
+  than display a misleading comparison.
 - Open the corresponding repositories, compare page, or commit on GitHub.
   No automatic fork, sync, merge, issue comment, push, or other write action.
 

@@ -9,7 +9,7 @@ export function repository(fullName, options = {}) {
   };
 }
 export function fork(fullName, options = {}) {
-  return repository(fullName, { id:2, fork:true, parent:{full_name:'acme/widgets'}, ...options });
+  return repository(fullName, { id:2, fork:true, parent:{id:1,full_name:'acme/widgets'}, ...options });
 }
 export function comparison(options = {}) {
   return {

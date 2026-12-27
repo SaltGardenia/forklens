@@ -51,7 +51,20 @@ test('public canonical identity and safe normalized data', () => {
   assert.equal(target.description,'<img src=x onerror=alert(1)>');
   assert.equal(repositoryUrl(target.ref),'https://github.com/forker/widgets');
   assert.equal(directFork(upstream,target),true);
-  assert.equal(directFork(upstream,normalizeRepository(fork('other/widgets',{parent:{full_name:'elsewhere/widgets'}}))),false);
+  assert.deepEqual(target.parent,{id:1,ref:parseRepository('acme/widgets')});
+  for (const parent of [
+    undefined, null, {full_name:'acme/widgets'}, {id:9,full_name:'acme/widgets'},
+    {id:1,full_name:'elsewhere/widgets'}
+  ]) {
+    assert.equal(directFork(upstream,normalizeRepository(fork('other/widgets',{parent}))),false);
+  }
+  for (const parent of [
+    {id:'1',full_name:'acme/widgets'}, {id:1},
+    {id:1,full_name:'acme/widgets',name:'other'},
+    {id:1,full_name:'acme/widgets',owner:{login:'other'}}
+  ]) {
+    assert.throws(() => normalizeRepository(fork('other/widgets',{parent})),DataError);
+  }
 });
 test('fork page normalization, duplicate identity and bounded pagination', () => {
   const upstream=normalizeRepository(repository('acme/widgets'));
@@ -61,6 +74,15 @@ test('fork page normalization, duplicate identity and bounded pagination', () =>
   assert.equal(result.rawCount,5);
   assert.equal(result.skipped,3);
   assert.equal(result.rows.length,2);
+  assert.equal(result.rows[1].parent,null);
+  const lineagePage=normalizeForkPage([
+    fork('good/widgets',{id:6,parent:{id:1,full_name:'ACME/WIDGETS'}}),
+    fork('missing/widgets',{id:7,parent:{full_name:'acme/widgets'}}),
+    fork('wrongid/widgets',{id:8,parent:{id:9,full_name:'acme/widgets'}}),
+    fork('omitted/widgets',{id:9,parent:undefined})
+  ],upstream);
+  assert.deepEqual(lineagePage.rows.map(x=>x.id),[6,9]);
+  assert.equal(lineagePage.skipped,2);
   const duplicateName=normalizeRepository(fork('FORKER/WIDGETS',{id:99}));
   const merged=mergeForks(result.rows,[duplicateName,normalizeRepository(fork('renamed/widgets',{id:2})),
     normalizeRepository(fork('third/widgets',{id:5}))]);
@@ -92,4 +114,31 @@ test('comparison authoritative status/counts and commit metadata', () => {
       {commits:[{sha:'wrong',commit:{message:'x'}}]},{commits:[comparison().commits[0],comparison().commits[0]]}]) {
     assert.throws(() => normalizeComparison(comparison(overrides)),DataError);
   }
+});
+
+test('comparison preserves provider totals and refuses contradictory first-page subsets', () => {
+  const entries=Array.from({length:20},(_,i)=>({sha:i.toString(16).padStart(40,'0'),commit:{message:'Fixture '+i}}));
+  const valid=[
+    {ahead_by:0,behind_by:0,status:'identical',total_commits:0,commits:[]},
+    {ahead_by:0,behind_by:2,status:'behind',total_commits:0,commits:[]},
+    {ahead_by:25,behind_by:0,status:'ahead',total_commits:25,commits:entries},
+    {ahead_by:100,behind_by:2,status:'diverged',total_commits:100,commits:entries.slice(0,1)}
+  ];
+  for (const row of valid) {
+    const result=normalizeComparison(row);
+    assert.equal(result.ahead,row.ahead_by);
+    assert.equal(result.behind,row.behind_by);
+    assert.equal(result.totalCommits,row.total_commits);
+    assert.equal(result.commits.length,row.commits.length);
+  }
+  for (const row of [
+    {ahead_by:0,behind_by:0,status:'identical',total_commits:1,commits:entries.slice(0,1)},
+    {ahead_by:0,behind_by:2,status:'behind',total_commits:1,commits:[]},
+    {ahead_by:0,behind_by:0,status:'identical',total_commits:0,commits:entries.slice(0,1)},
+    {ahead_by:2,behind_by:0,status:'ahead',total_commits:1,commits:entries.slice(0,1)},
+    {ahead_by:2,behind_by:0,status:'ahead',total_commits:3,commits:entries.slice(0,1)},
+    {ahead_by:2,behind_by:1,status:'diverged',total_commits:2,commits:[]},
+    {ahead_by:1,behind_by:0,status:'ahead',total_commits:1,commits:entries.slice(0,2)},
+    {ahead_by:25,behind_by:0,status:'ahead',total_commits:25,commits:[...entries,{sha:'f'.repeat(40),commit:{message:'Beyond cap'}}]}
+  ]) assert.throws(() => normalizeComparison(row),DataError);
 });

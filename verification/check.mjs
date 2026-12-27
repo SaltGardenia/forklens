@@ -66,15 +66,35 @@ function paginationFailures(subject) {
   return differences;
 }
 
-// Independent status table with ahead/behind values zero, one and two.
-const statuses=[
+// Literal independent count/status and preview-subset table. Positive
+// first-page witnesses may be bounded/truncated; authoritative count is
+// never inferred from the returned array.
+const aheadDomain=[0,1,2,20,21,25];
+const behindDomain=[0,1,2];
+const lengthDomain=[0,1,2,19,20,21];
+const totalDomain=[0,1,2,20,21,25];
+const statusRows=[
   ['identical','behind','behind'],
+  ['ahead','diverged','diverged'],
+  ['ahead','diverged','diverged'],
+  ['ahead','diverged','diverged'],
   ['ahead','diverged','diverged'],
   ['ahead','diverged','diverged']
 ];
+const allowedLengths=[
+  [0], [1], [1,2], [1,2,19,20], [1,2,19,20], [1,2,19,20]
+];
+const commits=Array.from({length:21},(_,i)=>({
+  sha:i.toString(16).padStart(40,'0'),commit:{message:'Synthetic '+i}
+}));
 const compareWorlds=[];
-for (let a=0;a<3;a++) for (let b=0;b<3;b++) for (const status of ['identical','ahead','behind','diverged']) {
-  compareWorlds.push({data:{ahead_by:a,behind_by:b,total_commits:a,status,commits:[]},expected:status===statuses[a][b]});
+for (const [i,a] of aheadDomain.entries()) for (const [j,b] of behindDomain.entries()) {
+  for (const status of ['identical','ahead','behind','diverged']) for (const total of totalDomain) for (const n of lengthDomain) {
+    compareWorlds.push({
+      data:{ahead_by:a,behind_by:b,total_commits:total,status,commits:commits.slice(0,n)},
+      expected:status===statusRows[i][j]&&total===a&&allowedLengths[i].includes(n)
+    });
+  }
 }
 function comparisonFailures(subject) {
   let differences=0;
@@ -82,7 +102,9 @@ function comparisonFailures(subject) {
     let got;
     try { got=subject.normalizeComparison(w.data); }
     catch(error){if(!(error instanceof subject.DataError))throw error;}
-    if (!!got!==w.expected || (got&&(got.status!==w.data.status||got.ahead!==w.data.ahead_by||got.behind!==w.data.behind_by))) differences+=1;
+    if (!!got!==w.expected || (got&&(got.status!==w.data.status||got.ahead!==w.data.ahead_by||
+         got.behind!==w.data.behind_by||got.totalCommits!==w.data.total_commits||
+         got.commits.length!==w.data.commits.length))) differences+=1;
   }
   return differences;
 }
@@ -107,15 +129,34 @@ function generationFailures(subject) {
 }
 function lineageFailures(subject) {
   const u=subject.normalizeRepository(repository('acme/widgets'));
+  // Known parent identity is the tuple (canonical full_name, numeric id).
+  // Missing parent in a list is allowed, but absent/partial/contradictory
+  // detail must not authorize comparison. These literal result pairs are
+  // independent of the implementation's representation.
   const children=[
-    [fork('forker/widgets'),true],
-    [fork('forker/widgets',{parent:{full_name:'other/widgets'}}),false],
-    [fork('forker/widgets',{parent:undefined}),false],
-    [fork('forker/widgets',{fork:false}),false],
-    [fork('acme/widgets',{id:1}),false],
-    [fork('forker/widgets',{id:1}),false]
+    [fork('forker/widgets'),true,true],
+    [fork('forker/widgets',{parent:{id:1,full_name:'ACME/WIDGETS'}}),true,true],
+    [fork('forker/widgets',{parent:{id:1,full_name:'other/widgets'}}),false,false],
+    [fork('forker/widgets',{parent:{id:99,full_name:'acme/widgets'}}),false,false],
+    [fork('forker/widgets',{parent:{full_name:'acme/widgets'}}),false,false],
+    [fork('forker/widgets',{parent:{id:'1',full_name:'acme/widgets'}}),false,false],
+    [fork('forker/widgets',{parent:undefined}),false,true],
+    [fork('forker/widgets',{parent:null}),false,true],
+    [fork('forker/widgets',{parent:{id:1,full_name:'acme/widgets',name:'other'}}),false,false],
+    [fork('forker/widgets',{parent:{id:1,full_name:'acme/widgets',owner:{login:'other'}}}),false,false],
+    [fork('forker/widgets',{fork:false}),false,false],
+    [fork('acme/widgets',{id:1}),false,false],
+    [fork('forker/widgets',{id:1}),false,false]
   ];
-  return children.filter(([x,outcome])=>subject.directFork(u,subject.normalizeRepository(x))!==outcome).length;
+  let differences=0;
+  for (const [raw,directExpected,listExpected] of children) {
+    let direct=false;
+    try { direct=subject.directFork(u,subject.normalizeRepository(raw)); }
+    catch(error){if(!(error instanceof subject.DataError))throw error;}
+    const listed=subject.normalizeForkPage([raw],u).rows.length===1;
+    if(direct!==directExpected||listed!==listExpected)differences+=1;
+  }
+  return differences;
 }
 function mergeFailures(subject) {
   const first=subject.normalizeRepository(fork('one/widgets',{id:2}));
@@ -135,7 +176,8 @@ assert.equal(paginationFailures(actual),0);
 assert.equal(pageWorlds.filter(x=>x.expected.nextPage!==null).length,20);
 assert.equal(pageWorlds.filter(x=>x.expected.capped).length,5);
 assert.equal(comparisonFailures(actual),0);
-assert.equal(compareWorlds.filter(x=>x.expected).length,9);
+assert.equal(compareWorlds.length,2592);
+assert.equal(compareWorlds.filter(x=>x.expected).length,48);
 assert.deepEqual(g,{failures:0,listAccept:3,compareAccept:9});
 assert.equal(lineageFailures(actual),0);
 assert.equal(mergeFailures(actual),0);
@@ -149,7 +191,12 @@ const controls=[
   ['page cap removed','possibleNext && page < MAX_PAGES','possibleNext',paginationFailures],
   ['status inconsistency admitted','data.status !== expected || ','',comparisonFailures],
   ['stale compare admitted','generation === captured && compareGeneration === capturedCompare','generation === captured || compareGeneration === capturedCompare',s=>generationFailures(s).failures],
-  ['lineage unchecked','sameRepository(upstream.ref, fork.parent) &&','',lineageFailures],
+  ['lineage name unchecked','sameRepository(upstream.ref, fork.parent.ref) &&','',lineageFailures],
+  ['lineage numeric ID unchecked','fork.parent.id === upstream.id &&\n    ','',lineageFailures],
+  ['provider total mismatch admitted','data.total_commits !== data.ahead_by ||\n      ','',comparisonFailures],
+  ['empty positive first page admitted',' ||\n      (data.ahead_by > 0 && data.commits.length === 0)','',comparisonFailures],
+  ['subset exceeds total admitted','data.commits.length > data.total_commits ||\n      ','',comparisonFailures],
+  ['comparison page cap removed',' || data.commits.length > COMMIT_PAGE_SIZE','',comparisonFailures],
   ['duplicate name unchecked',' || names.has(key)','',mergeFailures]
 ];
 for(const [label,old,replacement,detect] of controls){
@@ -159,5 +206,5 @@ for(const [label,old,replacement,detect] of controls){
   assert.ok(detect(module)>0,label+' must yield a semantic counterexample');
 }
 console.log('PASS: '+parserWorlds.length+' parser/origin worlds ('+p.accepted+' accept); '+pageWorlds.length+
-  ' pagination worlds (20 continue, 5 capped); '+compareWorlds.length+' comparison worlds (9 accept); '+
-  '90 generation worlds (3 list/9 compare admits); 6 lineage and 3 duplicate witnesses; '+controls.length+'/'+controls.length+' actual source mutants detected.');
+  ' pagination worlds (20 continue, 5 capped); '+compareWorlds.length+' comparison worlds (48 accept); '+
+  '90 generation worlds (3 list/9 compare admits); 13 lineage pairs and 3 duplicate witnesses; '+controls.length+'/'+controls.length+' actual source mutants detected.');

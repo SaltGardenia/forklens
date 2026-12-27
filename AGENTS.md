@@ -14,8 +14,11 @@ Local invariants:
 - Construct API/web links from validated identities; never follow an arbitrary
   response-supplied URL. Render untrusted values as text.
 - Bound page count and response size, and refuse stale request results.
-- Verify exact repository identities and authoritative default refs before
-  comparing a direct fork. Never treat unavailable data as success.
+- Verify exact repository identities (including matching numeric parent ID
+  and canonical name) and authoritative default refs before comparing a
+  direct fork. Preserve provider totals independently from the bounded
+  preview and reject contradictory count/status combinations. Never treat
+  unavailable data as success.
 - Keep the app dependency-free unless a new dependency is explicitly justified.
   Test with synthetic data; no live API call, deployment or paid service
   without explicit owner approval.

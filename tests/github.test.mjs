@@ -52,7 +52,13 @@ test('compare refetches both defaults and lineage before authoritative compare',
   assert.match(mock.calls[2].url,/acme%3Arelease%2F2026\.\.\.forker%3Atopic%2Fv2\?per_page=20&page=1$/);
 });
 test('changed identity and non-direct lineage refuse before compare request', async () => {
-  for (const bad of [fork('forker/widgets',{id:99}),fork('forker/widgets',{parent:{full_name:'other/widgets'}})]) {
+  for (const bad of [
+    fork('forker/widgets',{id:99}),
+    fork('forker/widgets',{parent:{id:1,full_name:'other/widgets'}}),
+    fork('forker/widgets',{parent:{id:99,full_name:'acme/widgets'}}),
+    fork('forker/widgets',{parent:{full_name:'acme/widgets'}}),
+    fork('forker/widgets',{parent:undefined})
+  ]) {
     const mock=fake([json(repository('acme/widgets')),json(bad)]);
     await assert.rejects(mock.client.compare(upstream,target),DataError);
     assert.equal(mock.calls.length,2);
@@ -80,4 +86,23 @@ test('stream byte limit rejects an oversized body even without Content-Length', 
   const mock=fake([new Response(stream)]);
   await assert.rejects(mock.client.repository(ref),/size limit/);
   assert.equal(mock.calls.length,1);
+});
+
+test('main/fork-main defaults remain distinct and inconsistent provider totals refuse', async () => {
+  const fresh=[
+    json(repository('acme/widgets',{default_branch:'main'})),
+    json(fork('forker/widgets',{default_branch:'fork-main'}))
+  ];
+  const good=fake([...fresh,json(comparison())]);
+  const result=await good.client.compare(upstream,target);
+  assert.equal(result.upstream.defaultBranch,'main');
+  assert.equal(result.fork.defaultBranch,'fork-main');
+  assert.match(good.calls[2].url,/acme%3Amain\.\.\.forker%3Afork-main\?per_page=20&page=1$/);
+  const bad=fake([
+    json(repository('acme/widgets')),
+    json(fork('forker/widgets')),
+    json(comparison({status:'identical',ahead_by:0,behind_by:0,total_commits:2}))
+  ]);
+  await assert.rejects(bad.client.compare(upstream,target),/inconsistent comparison counts/);
+  assert.equal(bad.calls.length,3);
 });

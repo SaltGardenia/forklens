@@ -105,7 +105,22 @@ export function normalizeRepository(data, expectedRef) {
     throw new DataError('Repository metadata is incomplete or invalid.');
   }
   let parent = null;
-  if (isObject(data.parent)) parent = parseCanonical(data.parent.full_name);
+  if (data.parent !== undefined && data.parent !== null) {
+    if (!isObject(data.parent)) throw new DataError('Invalid parent repository identity.');
+    const parentRef = parseCanonical(data.parent.full_name);
+    const parentId = data.parent.id;
+    if ((parentId !== undefined && (!Number.isSafeInteger(parentId) || parentId < 1)) ||
+        (data.parent.name !== undefined && (typeof data.parent.name !== 'string' ||
+          data.parent.name.toLowerCase() !== parentRef.repo.toLowerCase())) ||
+        (data.parent.owner !== undefined && (!isObject(data.parent.owner) ||
+          typeof data.parent.owner.login !== 'string' ||
+          data.parent.owner.login.toLowerCase() !== parentRef.owner.toLowerCase()))) {
+      throw new DataError('Invalid parent repository identity.');
+    }
+    // A fork-list entry may omit lineage metadata. A supplied partial
+    // parent never establishes lineage without its stable numeric ID.
+    parent = Object.freeze({ ref: parentRef, id: parentId ?? null });
+  }
   return Object.freeze({
     ref, id: data.id, isFork: data.fork, parent,
     defaultBranch: data.default_branch,
@@ -118,7 +133,8 @@ export function normalizeRepository(data, expectedRef) {
 }
 
 export function directFork(upstream, fork) {
-  return fork.isFork && fork.parent !== null && sameRepository(upstream.ref, fork.parent) &&
+  return fork.isFork && fork.parent !== null && fork.parent.id === upstream.id &&
+    sameRepository(upstream.ref, fork.parent.ref) &&
     !sameRepository(upstream.ref, fork.ref) && upstream.id !== fork.id;
 }
 
@@ -130,7 +146,7 @@ export function normalizeForkPage(data, upstream) {
     try {
       const fork = normalizeRepository(entry);
       if (!fork.isFork || sameRepository(fork.ref, upstream.ref) || fork.id === upstream.id ||
-          (fork.parent && !sameRepository(upstream.ref, fork.parent))) throw new DataError('Not a direct fork.');
+          (fork.parent !== null && !directFork(upstream, fork))) throw new DataError('Not a direct fork.');
       rows.push(fork);
     } catch (error) {
       if (!(error instanceof DataError)) throw error;
@@ -187,7 +203,12 @@ export function normalizeComparison(data) {
   }
   const expected = data.ahead_by > 0 ? (data.behind_by > 0 ? 'diverged' : 'ahead') :
     (data.behind_by > 0 ? 'behind' : 'identical');
-  if (data.status !== expected || data.commits.length > data.total_commits) {
+  // BASE..HEAD contains precisely the commits that are ahead of BASE.
+  // GitHub reports authority counts independently from the first page.
+  // A nonempty subset may be truncated; it must not contradict the total.
+  if (data.status !== expected || data.total_commits !== data.ahead_by ||
+      data.commits.length > data.total_commits ||
+      (data.ahead_by > 0 && data.commits.length === 0)) {
     throw new DataError('GitHub returned inconsistent comparison counts.');
   }
   const unique = new Set();
